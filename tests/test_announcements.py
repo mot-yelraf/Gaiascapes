@@ -4,24 +4,27 @@ Fake subprocesses provide WAV output without requiring eSpeak NG, an audio
 device, or access to the installed runtime during automated tests.
 """
 
+import asyncio
 import io
 from pathlib import Path
 import subprocess
 import wave
 
 from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
 import pytest
 
 from gaiascapes_host import announcements
 from gaiascapes_host.announcements import ANNOUNCEMENT_VOICES, AnnouncementRenderer, recording_announcement
 from gaiascapes_host.app import create_app
 from gaiascapes_host.config import AppConfig
+from gaiascapes.events import GaiaEvent
 
 
 @pytest.fixture(autouse=True)
 def isolate_native_backend(monkeypatch):
     monkeypatch.setattr(announcements, "say_quark_paths", lambda: None)
-    monkeypatch.setattr("gaiascapes_host.app.say_quark_paths", lambda: None)
+    monkeypatch.setattr(announcements, "macos_say_available", lambda: False)
 
 
 def wav_bytes():
@@ -167,7 +170,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const status={textContent:''},requests=[],players=[];
 const tile={dataset:{enabled:'true',voice:'en-us',volume:'0.7'}};
 const scope=vm.createContext({document:{getElementById:id=>id==='announcementTile'?tile:status},
- AbortController,URL:{createObjectURL:()=> 'blob:speech',revokeObjectURL(){}},setTimeout,clearTimeout,
+ AbortController,crypto:require('node:crypto').webcrypto,URL:{createObjectURL:()=> 'blob:speech',revokeObjectURL(){}},setTimeout,clearTimeout,
  fetch:(url,options)=>new Promise(resolve=>requests.push({url,options,resolve})),
  recordingNormalizer:{resume:async()=>{},prepare:async()=>{},createPlayer:()=>{
   const p={played:0,paused:0,pause(){this.paused++},play:async()=>{p.played++},
@@ -197,8 +200,117 @@ const respond=request=>request.resolve({ok:true,blob:async()=>({})});
  const failure=api.play({sequence:4});
  requests[2].resolve({ok:false,json:async()=>({detail:'eSpeak NG missing'})});await failure;
  assert.match(status.textContent,/eSpeak NG missing/);
+ const forecast=api.play({sequence:5},true);
+ const forecastRequest=requests[3];
+ assert.match(forecastRequest.url,/^\/api\/announcements\/5\?listener=/);
+ respond(forecastRequest);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(requests.length,4);
+ players.at(-1).ended();await forecast;
+ assert.equal(requests[4].url,forecastRequest.url.replace('/5?', '/5/finished?'));
+ assert.equal(requests[4].options.method,'POST');
+ const silentForecast=api.play({sequence:6},true);
+ const silentRequest=requests[5];
+ const playerCount=players.length;
+ silentRequest.resolve({ok:true,status:204});
+ await silentForecast;
+ assert.equal(players.length,playerCount);
+ assert.equal(requests[6].url,silentRequest.url.replace('/6?', '/6/finished?'));
 })().catch(e=>{console.error(e);process.exitCode=1});
 ''', 'announcements.js')
+
+
+def test_forecast_announcements_use_saved_units_and_skip_missing_measurements(tmp_path, monkeypatch):
+    """Speak live background forecasts from retained cues in the chosen voice."""
+    app = create_app(tmp_path, auto_capture=False)
+    app.state.config.announcements_enabled = True
+    heard = []
+
+    def render(self, text, voice, variant, synthesizer):
+        heard.append((text, voice, variant))
+        return wav_bytes()
+
+    monkeypatch.setattr(AnnouncementRenderer, "render", render)
+    for sequence, kind, traits in (
+        (1, "ocean_swell", {"place": "Tahiti", "swell_height_m": 2.5, "swell_period_s": 12,
+                             "swell_direction_deg": 275}),
+        (2, "storm_potential", {"place": "Kenya", "cape_jkg": 1450, "wind_gust_kmh": 72}),
+        (3, "ocean_swell", {"place": "Tahiti", "wave_height_m": 2.0}),
+        (4, "earthquake", {"place": "Tahiti"}),
+        (5, "storm_potential", {"place": "Kenya", "cape_jkg": 0, "wind_gust_kmh": 0,
+                                 "missing_forecast_fields": ["cape_jkg", "wind_gust_kmh"]}),
+        (6, "ocean_swell", {}),
+    ):
+        app.state.service._emitted_cues.append({"sequence": sequence, "event": {
+            "kind": kind, "traits": traits,
+        }})
+    client = TestClient(app)
+    home = client.get("/").text
+    assert 'selected>Use system setting</option>' in home
+    assert 'value="female" selected>Female</option>' in home
+    assert 'aria-label="Announce Background"' in home
+    assert client.get("/api/announcements/1").content == wav_bytes()
+    assert heard[-1] == ("Tahiti. Swell height: 2.5 meters. Period: 12 seconds. "
+                         "Direction: 275 degrees.", "en-us", "female")
+    app.state.config.units = "imperial"
+    assert client.get("/api/announcements/2").content == wav_bytes()
+    assert heard[-1][0] == ("Kenya. Atmospheric instability: 1450 joules per kilogram. "
+                            "Peak wind gusts: 45 miles per hour.")
+    assert client.get("/api/announcements/3").status_code == 200
+    assert heard[-1][0] == "Tahiti. Wave height: 6.6 feet."
+    assert client.get("/api/announcements/4").status_code == 404
+    assert client.get("/api/announcements/5").status_code == 200
+    assert heard[-1][0] == "Kenya."
+    assert client.get("/api/announcements/6").status_code == 204
+    assert len(heard) == 4
+
+
+def test_forecast_layer_starts_after_every_announcing_device_finishes(tmp_path, monkeypatch):
+    """Keep the old layer silent and dispatch the new cue only after speech."""
+    app = create_app(tmp_path, auto_capture=False)
+    service = app.state.service
+    service.playback.start()
+    service.config.announcements_enabled = True
+    service.config.event_instruments["background"] = "ocean_swell"
+    actions = []
+    monkeypatch.setattr(service.renderer, "stop_layer",
+                        lambda kind, release: actions.append(("stop", kind, release)))
+    monkeypatch.setattr(service.renderer, "update_layer",
+                        lambda cue, instrument: actions.append(("play", instrument)))
+    monkeypatch.setattr(AnnouncementRenderer, "render", lambda *args: wav_bytes())
+    event = GaiaEvent("open_meteo_marine", "swell", "ocean_swell", 123, latitude=10, longitude=10,
+                      strength=0.4, traits={"place": "Tahiti", "swell_height_m": 2.5})
+
+    async def run():
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            playback = asyncio.create_task(service._play_live_event(event))
+            payload = (await client.get("/api/cues?after=0")).json()
+            pending = payload["forecast_announcement"]
+            assert pending["event"]["traits"]["place"] == "Tahiti"
+            assert payload["cues"] == []
+            status = (await client.get("/api/status")).json()
+            assert status["cues"]["forecast_announcement_event"] == pending["event"]
+            url = f'/api/announcements/{pending["sequence"]}'
+            for listener in ("laptop", "phone"):
+                assert (await client.get(url, params={"listener": listener})).content == wav_bytes()
+            assert actions == [("stop", "ocean_swell", 0.0)]
+            assert (await client.post(url + "/finished", params={"listener": "laptop"})).status_code == 204
+            await asyncio.sleep(1.05)  # The join window alone must not release the layer.
+            assert not playback.done()
+            status = (await client.get("/api/status")).json()
+            assert status["cues"]["forecast_announcement_event"] == pending["event"]
+            assert (await client.post(url + "/finished", params={"listener": "phone"})).status_code == 204
+            assert await asyncio.wait_for(playback, 3) == 1
+            assert actions[-1] == ("play", "ocean_swell")
+            response = (await client.get(f'/api/cues?after={pending["sequence"]}')).json()
+            assert response["cues"][0]["event"]["kind"] == "ocean_swell"
+            assert "forecast_announcement" not in response
+            status = (await client.get("/api/status")).json()
+            assert status["cues"]["forecast_announcement_event"] is None
+            assert status["cues"]["latest_background_event"] == pending["event"]
+            assert await asyncio.wait_for(service._play_live_event(event), 3) == 1
+
+    asyncio.run(run())
 
 
 def test_recording_waits_for_speech_without_changing_disabled_playback():

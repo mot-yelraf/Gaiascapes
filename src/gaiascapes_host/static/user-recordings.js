@@ -23,27 +23,27 @@
       summary.textContent = "";
       status.textContent = "";
       document.getElementById("recordingEntryTile").textContent = selection.recordingLabel;
-      document.getElementById("recordingEntryTitle").textContent = importing ? "Import catalog" : "Add local sound/picture";
-      submit.textContent = importing ? "Import recordings" : "Add recording";
+      document.getElementById("recordingEntryTitle").textContent = importing ? uiText("Import catalog") : uiText("Add local sound/picture");
+      submit.textContent = importing ? uiText("Import recordings") : uiText("Add recording");
       submit.disabled = false;
       dialog.showModal();
     });
   });
 
   async function readCatalog(file) {
-    if (!file || file.size > mib) throw new Error("Choose a catalog JSON file up to 1 MiB.");
+    if (!file || file.size > mib) throw new Error(uiText("Choose a catalog JSON file up to 1 MiB."));
     let catalog;
     try {
       catalog = JSON.parse(await file.text());
     } catch {
-      throw new Error("Choose a valid JSON catalog.");
+      throw new Error(uiText("Choose a valid JSON catalog."));
     }
     if (catalog?.format_version !== 1 || !Array.isArray(catalog.recordings)
         || !catalog.recordings.length || catalog.recordings.length > 100) {
-      throw new Error("Choose a version 1 Gaiascapes catalog with 1–100 recordings.");
+      throw new Error(uiText("Choose a version 1 Gaiascapes catalog with 1–100 recordings."));
     }
     if (catalog.recordings.some((entry) => entry?.kind !== selection.recordingKind)) {
-      throw new Error(`This catalog must contain only recordings for ${selection.recordingLabel}.`);
+      throw new Error(uiText("This catalog must contain only recordings for {value1}.", {value1: selection.recordingLabel}));
     }
     return catalog;
   }
@@ -57,8 +57,8 @@
       const entries = (await readCatalog(file)).recordings;
       if (catalogFile.files[0] === file) {
         const pictured = entries.filter((entry) => entry.picture).length;
-        const label = entries.length === 1 ? "recording" : "recordings";
-        summary.textContent = `${entries.length} ${label} · ${pictured} with pictures`;
+        const label = entries.length === 1 ? uiText("recording") : uiText("recordings");
+        summary.textContent = uiText("{value1} {value2} · {value3} with pictures", {value1: entries.length, value2: label, value3: pictured});
       }
     } catch (error) {
       if (catalogFile.files[0] === file) status.textContent = error.message;
@@ -69,7 +69,7 @@
     const url = URL.createObjectURL(file);
     const player = document.createElement(image ? "img" : "audio");
     return new Promise((resolve, reject) => {
-      const unavailable = () => reject(new Error(image ? "The picture could not be opened." : "The audio could not be opened."));
+      const unavailable = () => reject(new Error(image ? uiText("The picture could not be opened.") : uiText("The audio could not be opened.")));
       const pending = setTimeout(unavailable, 10000);
       const ready = () => {
         const duration = player.duration;
@@ -102,7 +102,7 @@
     busy = true;
     close.disabled = submit.disabled = true;
     const importing = selection.recordingAction === "import";
-    status.textContent = importing ? "Checking and downloading catalog media…" : "Checking and saving the recording…";
+    status.textContent = importing ? uiText("Checking and downloading catalog media…") : uiText("Checking and saving the recording…");
     try {
       let body;
       const headers = {};
@@ -114,7 +114,7 @@
         const sound = body.get("sound");
         const picture = body.get("picture");
         if (!sound.size || sound.size > 64 * mib || !picture.size || picture.size > 10 * mib) {
-          throw new Error("Choose audio up to 64 MiB and a picture up to 10 MiB.");
+          throw new Error(uiText("Choose audio up to 64 MiB and a picture up to 10 MiB."));
         }
         const [duration] = await Promise.all([checkMedia(sound, false), checkMedia(picture, true)]);
         body.set("duration_seconds", String(duration));
@@ -123,9 +123,9 @@
         method: "POST", headers, body,
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : "Unable to save the recording.");
-      const skipped = result.skipped ? ` ${result.skipped} already in the catalog.` : "";
-      status.textContent = `Added ${result.added} ${result.added === 1 ? "recording" : "recordings"}.${skipped}`;
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? uiText(result.detail) : uiText("Unable to save the recording."));
+      const skipped = result.skipped ? " " + uiText("{count} already in the catalog.", {count: result.skipped}) : "";
+      status.textContent = uiText("Added {value1} {value2}.{value3}", {value1: result.added, value2: result.added === 1 ? uiText("recording") : uiText("recordings"), value3: skipped});
       form.reset();
       summary.textContent = "";
       document.dispatchEvent(new Event("user-recordings-changed"));

@@ -9,11 +9,14 @@ from __future__ import annotations
 import json
 import math
 import os
+import platform
 import tempfile
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
-from .announcements import ANNOUNCEMENT_VARIANTS, ANNOUNCEMENT_VOICES
+from .announcements import (
+    ANNOUNCEMENT_SYNTHESIZERS, ANNOUNCEMENT_VARIANTS, ANNOUNCEMENT_VOICES, INTERFACE_VOICE,
+)
 from .mammals import MAMMAL_KINDS
 from .sanctsound import MARINE_KINDS, default_regions, validate_regions
 from .open_meteo import STORM_LOCATIONS, SURF_LOCATIONS
@@ -24,6 +27,7 @@ DEFAULT_USGS_URL = (
     "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson"
 )
 DISPLAY_CHOICES = {
+    "language_mode": ("system", "english"),
     "theme": ("earth", "wind", "fire", "ocean"),
     "background_animation": ("burst", "paint", "murmuration"),
     "background_palette": ("natural", "aurora", "wildflower", "pastel", "random"),
@@ -217,6 +221,7 @@ class AppConfig:
     live_mode: str = "continuous"
     app_view: str = "dashboard"
     sound_location_order: str = "sequential"
+    language_mode: str = "system"
     theme: str = "earth"
     background_animation: str = "murmuration"
     background_palette: str = "natural"
@@ -232,9 +237,11 @@ class AppConfig:
     osc_enabled: bool = True
     units: str = "metric"
     announcements_enabled: bool = False
-    announcement_synthesizer: str = "auto"
-    announcement_voice: str = "en-us"
-    announcement_variant: str = "default"
+    announcement_synthesizer: str = field(
+        default_factory=lambda: "macos-say" if platform.system() == "Darwin" else "auto",
+    )
+    announcement_voice: str = INTERFACE_VOICE
+    announcement_variant: str = "female"
     announcement_volume: float = 0.7
     enabled_sources: list[str] = field(
         default_factory=lambda: ["usgs", "open_meteo_marine", "open_meteo_storm", "noaa_glm"]
@@ -392,9 +399,9 @@ class AppConfig:
         self.osc_enabled = bool(self.osc_enabled)
         if type(self.announcements_enabled) is not bool:
             raise ValueError("Announcement enabled setting must be a boolean")
-        if self.announcement_synthesizer not in {"auto", "say", "espeak-ng"}:
+        if self.announcement_synthesizer not in ANNOUNCEMENT_SYNTHESIZERS:
             raise ValueError("Unsupported announcement synthesizer")
-        if self.announcement_voice not in ANNOUNCEMENT_VOICES:
+        if self.announcement_voice != INTERFACE_VOICE and self.announcement_voice not in ANNOUNCEMENT_VOICES:
             raise ValueError("Unsupported announcement dialect")
         if self.announcement_variant not in ANNOUNCEMENT_VARIANTS:
             raise ValueError("Unsupported announcement voice variant")

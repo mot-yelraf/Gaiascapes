@@ -28,7 +28,7 @@
       if (pending === "pause") await stopPlayback();
       else {
         const next = pending === "next";
-        if (next) status.textContent = "Loading next recording…";
+        if (next) status.textContent = uiText("Loading next recording…");
         if (await startPlayback(next)) status.textContent = "";
       }
     } catch (error) {

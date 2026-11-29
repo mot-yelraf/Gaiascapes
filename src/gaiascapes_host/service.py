@@ -14,7 +14,7 @@ import random
 import shutil
 import time
 from collections import deque
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 from gaiascapes.events import GaiaEvent
@@ -39,6 +39,7 @@ from .kma_lightning import KMA_POLL_SECONDS, KmaLightningClient
 from .noaa_glm import GLM_POLL_SECONDS, NoaaGlmClient
 from .osc import OscRenderer
 from .history import HistoryView, BACKGROUND_HISTORY_KINDS, HIDDEN_HISTORY_KINDS
+from .announcements import FORECAST_KINDS, RECORDED_KINDS
 from .settings import settings_candidate, persist_settings
 from .polling import PollingCoordinator
 from .playback import PlaybackController, render_call
@@ -48,6 +49,8 @@ from .usgs import UsgsClient
 
 
 CUE_LONG_POLL_SECONDS = 2.0
+FORECAST_ANNOUNCEMENT_JOIN_SECONDS = 1.0
+FORECAST_ANNOUNCEMENT_TIMEOUT_SECONDS = 46.0
 RECORDING_PROGRESS_TIMEOUT_SECONDS = 90.0
 EMITTED_CUE_LIMIT = 10000
 LOGGER = logging.getLogger("uvicorn.error")
@@ -89,6 +92,17 @@ class _SourceRecovery:
     transition: int = 0
     transition_at: float | None = None
     notify: bool = False
+
+
+@dataclass
+class _ForecastAnnouncement:
+    """Track listeners for one forecast before its synthesized layer starts."""
+
+    sequence: int
+    event: dict
+    accepting: bool = True
+    listeners: set[str] = field(default_factory=set)
+    finished: asyncio.Event = field(default_factory=asyncio.Event)
 
 
 class GaiascapesService:
@@ -164,6 +178,7 @@ class GaiascapesService:
         self._cue_sequence = 0
         self._emitted_cues = deque(maxlen=EMITTED_CUE_LIMIT)
         self._cue_event = asyncio.Event()
+        self._forecast_announcement: _ForecastAnnouncement | None = None
         self._latest_sound_location = None
         self._latest_background_location = None
         self._published_background_state = {}
@@ -729,6 +744,7 @@ class GaiascapesService:
             source: self._source_recovery_status(source)
             for source in SUPPORTED_SOURCES
         }
+        pending_forecast = self._forecast_announcement
         return {
             "capture": {
                 "polling": any(self.polling.running(source) for source in SUPPORTED_SOURCES if source != "noaa_glm"),
@@ -744,6 +760,7 @@ class GaiascapesService:
                 "latest_background_location": self._latest_background_location,
                 "latest_background_event": (self._staged_recording[1].as_dict() if self._staged_recording
                                             else self._latest_emitted_event("background")),
+                "forecast_announcement_event": pending_forecast.event if pending_forecast else None,
                 "latest_event": self._latest_emitted_event("event"),
                 "latest_earthquake_event": latest_earthquake,
                 "latest_event_sounds": self._latest_event_sounds(),
@@ -1051,14 +1068,57 @@ class GaiascapesService:
             self._record_emitted_cue(cue, instrument, volume=volume)
         return {"played": rendered is not False, "instrument": instrument, "kind": kind}
 
-    def recording_announcement_event(self, sequence: int) -> dict | None:
-        """Return retained recording metadata for a speech request without polling."""
+    def background_announcement_event(self, sequence: int, listener: str | None = None) -> dict | None:
+        """Return a retained background event for speech without polling providers."""
+        pending = self._forecast_announcement
+        if listener is not None:
+            if pending and pending.sequence == sequence and pending.accepting:
+                pending.listeners.add(listener)
+                return pending.event
+            return None
         held = next((cue["event"] for cue in self._recording_payloads.values()
                      if cue["sequence"] == sequence), None)
         if held is not None:
             return held
         return next((cue["event"] for cue in reversed(self._emitted_cues)
-                     if cue["sequence"] == sequence and cue["event"]["kind"] in {"birdsong", "frog_calls", "whale_song", "dolphin_calls", *MAMMAL_KINDS}), None)
+                     if cue["sequence"] == sequence and cue["event"]["kind"] in BACKGROUND_HISTORY_KINDS), None)
+
+    def recording_announcement_event(self, sequence: int) -> dict | None:
+        """Return the retained announcement event when it is an animal recording."""
+        event = self.background_announcement_event(sequence)
+        return event if event and event["kind"] in RECORDED_KINDS else None
+
+    def finish_forecast_announcement(self, sequence: int, listener: str) -> None:
+        """Release a listener's forecast hold after speech ends or is cancelled."""
+        pending = self._forecast_announcement
+        if pending and pending.sequence == sequence:
+            pending.listeners.discard(listener)
+            if not pending.accepting and not pending.listeners:
+                pending.finished.set()
+
+    async def _announce_forecast_before_playing(self, event: GaiaEvent) -> bool:
+        async with self._live_play_lock:
+            if (not self.playback.enabled or self._forecast_announcement is not None
+                    or not self._voices_with_channels(event.kind)):
+                return False
+            # Silence the outgoing forecast so only speech plays during the transition.
+            await render_call(self.renderer.stop_layer, event.kind, 0.0)
+            self._cue_sequence += 1
+            pending = _ForecastAnnouncement(self._cue_sequence, event.as_dict())
+            self._forecast_announcement = pending
+            self._cue_event.set()
+        try:
+            await asyncio.sleep(FORECAST_ANNOUNCEMENT_JOIN_SECONDS)
+            pending.accepting = False
+            if pending.listeners:
+                try:
+                    await asyncio.wait_for(pending.finished.wait(), FORECAST_ANNOUNCEMENT_TIMEOUT_SECONDS)
+                except asyncio.TimeoutError:
+                    LOGGER.warning("Forecast speech timed out before %s playback", event.kind)
+            return True
+        finally:
+            if self._forecast_announcement is pending:
+                self._forecast_announcement = None
 
     async def emitted_cues(self, after=None) -> dict:
         """Return held recordings or fresh cues, excluding retired recording visits."""
@@ -1092,7 +1152,11 @@ class GaiascapesService:
             cues = tuple(cue for cue in self._emitted_cues if cue["sequence"] > cursor
                          and (not cue.get("recording_rotation")
                               or self._recording_sequences.get(cue["event"]["kind"]) == cue["sequence"]))
-        return {"latest_sequence": self._cue_sequence, "cues": cues}
+        payload = {"latest_sequence": self._cue_sequence, "cues": cues}
+        pending = self._forecast_announcement
+        if pending and pending.accepting and (after is None or pending.sequence > cursor):
+            payload["forecast_announcement"] = {"sequence": pending.sequence, "event": pending.event}
+        return payload
 
     async def next_recording_image(self) -> dict:
         """Pause playback and stage the next animal for image-only inspection."""
@@ -1611,6 +1675,10 @@ class GaiascapesService:
             duration=durations.get(event.kind, source.duration), pan=source.pan,
         )
         played = 0
+        if (event.kind in FORECAST_KINDS and self.config.announcements_enabled
+                and self.config.announcement_volume > 0):
+            if not await self._announce_forecast_before_playing(event):
+                return 0
         async with self._live_play_lock:
             if not self.playback.enabled:
                 return 0

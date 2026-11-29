@@ -6,15 +6,15 @@ This guide explains the controls in Gaiascapes. Installation and system setup ar
 
 Peace Hill Studios hope you find the app fun and educational with soothing background sounds.
 
-The Sound sources, Display, Map View options, and map magnifier screenshots were captured on 22 November 2026 using a temporary installation. The other screenshots are from 29 October 2026. Source and sound selections illustrate example setups. The mobile images show Safari’s 390 × 844 responsive viewport.
+The Sound Sources, Display, Map View options, and map magnifier screenshots were captured on 22 November 2026 using a temporary installation. The other screenshots are from 29 October 2026. Source and sound selections illustrate example setups. The mobile images show Safari’s 390 × 844 responsive viewport.
 
 ## Map View
 
 The map is always visible in the main window, with the themed animation behind it.
 
-The legend distinguishes background locations, event locations, and **My location**. Moving the pointer over the map displays coordinates. The system-location marker, when available, shows the host’s approximate location derived from its public IP address. Background locations come from **Sound locations**; the host location can seed location 1 for Xeno-canto Birdsong and Storm Outlook at startup (see [Location privacy](#location-privacy)).
+The legend distinguishes background locations, event locations, and **My location**. Moving the pointer over the map displays coordinates. The system-location marker, when available, shows the host’s approximate location derived from its public IP address. Background locations come from **Sound Locations**; the host location can seed location 1 for Xeno-canto Birdsong and Storm Outlook at startup (see [Location privacy](#location-privacy)).
 
-The main view is the map, with the animated themed background behind it. Use the **Play / Pause / Next** control strip beside the title. Playback status and errors appear beside the controls. Open Settings with the **gear (⚙)** in its themed pill, centered beneath the playback strip. Settings contains **Sound sources**, **Sound Choices**, **Sound locations**, **Display**, and finally **Event History**. The version appears above the Settings heading.
+The main view is the map, with the animated themed background behind it. Use the **Play / Pause / Next** control strip beside the title. Playback status and errors appear beside the controls. Open Settings with the **gear (⚙)** in its themed pill, centered beneath the playback strip. Settings contains **Sound Sources**, **Sound Choices**, **Sound Locations**, **Display**, and finally **Event History**. The version appears above the Settings heading.
 
 ### Map magnifier
 
@@ -27,7 +27,7 @@ With the world map focused, press **Enter** or **Space** to open the magnifier a
 ### Start a soundscape
 
 1. Open Gaiascapes and select the **gear (⚙)** to open Settings.
-2. In **Sound sources**, enable the source you want. **Birdsong → Wikimedia Commons** works without an API key. Sources that need credentials show their fields when enabled.
+2. In **Sound Sources**, enable the source you want. **Birdsong → Wikimedia Commons** works without an API key. Sources that need credentials show their fields when enabled.
 3. In **Sound Choices**, use the arrows under **Background** to choose a sound, and set its volume. Choose event sounds independently, or select **None** for quiet event slots.
 4. Select **Save settings** and wait for **Settings saved.** Close Settings with **×**.
 5. Press **Play**. On another device, also enable **Settings → Sound Choices → Listen on this device**. Press **Pause** to stop the shared soundscape; **Mute this device** affects only that listening browser.
@@ -62,19 +62,19 @@ A dash or **Not yet** means there is no matching event to display yet. A previou
 
 ## Saving settings
 
-Click **Save settings** after editing Sound sources, Sound Choices, Sound locations, or any section in Display. The button saves changes across these sections, not just the visible one. The button shows **Saving…** while the request is in progress. Look for the **Settings saved.** toast before closing the dialog. Success and failure notifications for saving, previewing, restoring defaults, and changing theme dismiss automatically after **five seconds**, or immediately when clicked. Source recovery toasts follow the same behavior. A newer result replaces the previous notification and starts a fresh five-second interval. Errors begin with **Error:**; resolve the reported problem and save again. Earlier parts of a save may already have been applied.
+Click **Save settings** after editing Sound Sources, Sound Choices, Sound Locations, or any section in Display. The button saves changes across these sections, not just the visible one. The button shows **Saving…** while the request is in progress. Look for the **Settings saved.** toast before closing the dialog. Success and failure notifications for saving, previewing, restoring defaults, and changing theme dismiss automatically after **five seconds**, or immediately when clicked. Source recovery toasts follow the same behavior. A newer result replaces the previous notification and starts a fresh five-second interval. Errors begin with **Error:**; resolve the reported problem and save again. Earlier parts of a save may already have been applied.
 
 Use the **×** in the dialog header to close Settings; there is no Close button beside Save. Escape or clicking outside the dialog also closes it. Closing is not a save action. Unsaved edits may remain visible when you reopen Settings in the same page, so they should not be treated as a saved configuration. Reloading the page restores the saved settings.
 
 Theme and Background Animation are saved with the installation when you click **Save settings**. Listen/Mute applies only to the current page session. Event History is read-only and requires no save.
 
-## Sound sources
+## Sound Sources
 
-Open **Settings → Sound sources**. The background section lists animal vocalizations alphabetically, with the two Open-Meteo tiles on a separate row below them. Event sound sources appear below the background section. Click a checkbox or its artwork to enable or disable that source. Hover over a title, or focus its checkbox, for its explanation.
+Open **Settings → Sound Sources**. The background section lists animal vocalizations alphabetically, with the two Open-Meteo tiles on a separate row below them. Event sound sources appear below the background section. Click a checkbox or its artwork to enable or disable that source. Hover over a title, or focus its checkbox, for its explanation.
 
-![Sound sources with Xeno-canto selected for Birdsong and empty shared API-key fields for Birdsong and Frog Calls](docs/images/user-guide/05-sound-sources.png)
+![Sound Sources with Xeno-canto selected for Birdsong and empty shared API-key fields for Birdsong and Frog Calls](docs/images/user-guide/05-sound-sources.png)
 
-**Sound sources** determines which providers are available. **Sound Choices** determines which of their sounds play. Enabling several background sources does not mix them together: there is one Background sound selection. Save source changes before using Preview.
+**Sound Sources** determines which providers are available. **Sound Choices** determines which of their sounds play. Enabling several background sources does not mix them together: there is one Background sound selection. Save source changes before using Preview.
 
 **Bears, Canine Calls, Elephants, Feline Calls, and Primates** each have an animal tile
 with an enable checkbox in Background sound sources and an entry in the Sound
@@ -97,9 +97,6 @@ Sequential/Random, Preview, Next, images, and announcements use those sites.
 Zoo and other recording context appears in the status information. Broader
 animal labels are used where species identification is unresolved. See the
 [recording credits and curation notes](src/gaiascapes_host/recordings/MAMMAL_CREDITS.md).
-**Announce Recording** is the last background source tile.
-
-![Mammal source tiles followed by Announce Recording and its synthesizer selector](docs/images/user-guide/18-mammal-announcement-sources.png)
 
 ### Background sources
 
@@ -107,17 +104,39 @@ animal labels are used where species identification is unresolved. See the
 | --- | --- | --- |
 | **Bears** | Bundled brown and grizzly bear, American black bear, and giant panda calls from North America, Europe, and Asia. | No key or download; no editable location catalog. |
 | **Birdsong** | Archived bird recordings. The **Birdsong source** selector chooses Wikimedia Commons or Xeno-canto. | **Wikimedia Commons:** no key; uses 19 curated locations. **Xeno-canto:** [shared API key](#xeno-canto-for-birdsong-and-frog-calls); uses 19 editable regions with searches within 100 km of each center. |
-| **Dolphin Calls** | Dolphin recordings from NOAA and other verified archives at 19 locations. | No key. Select included sites in Sound locations. |
+| **Dolphin Calls** | Dolphin recordings from NOAA and other verified archives at 19 locations. | No key. Select included sites in Sound Locations. |
 | **Frog Calls** | Xeno-canto frog and toad recordings near the chosen region centers. | The same [Xeno-canto API key](#xeno-canto-for-birdsong-and-frog-calls) as Birdsong. Its 19 region centers are edited independently of Birdsong. |
 | **Open-Meteo Storm Outlook** | Forecast conditions used to generate a storm background. | No key. Uses the 19 Storm Outlook locations. This is forecast convection, not observed lightning. |
 | **Open-Meteo surf & tides** | Modeled ocean swells and tide turns. | No key. Uses the 19 Ocean Swells locations. Supplies both the Ocean Swells background and events for Tidal Tone. |
-| **Whale Song** | NOAA whale songs and calls from several species at 19 locations. | No key. Select included sites in Sound locations. |
+| **Whale Song** | NOAA whale songs and calls from several species at 19 locations. | No key. Select included sites in Sound Locations. |
 | **Feline Calls** | Bundled lion, tiger, cougar, and leopard calls at fixed sites. | No key or download; no editable location catalog. |
 | **Canine Calls** | Bundled dingo, fox, coyote, and wolf calls at fixed sites. | No key or download; no editable location catalog. |
 | **Elephants** | Bundled elephant calls and rumbles at fixed sites. | No key or download; disabled by default. |
 | **Primates** | Bundled bonnet macaque, capuchin, and howler monkey calls at fixed sites. | No key or download; no editable location catalog. |
 
 NOAA marine recordings come from the [NCEI passive acoustic archive](https://www.ncei.noaa.gov/products/passive-acoustic-data). Gaiascapes caches selected recordings locally and retains their source attribution. A first use can require a download; subsequent uses can reuse the cache.
+
+### Announce Background
+
+Use the **Announce Background** checkbox below the background source tiles to
+enable speech for the background selected in **Sound Choices**. Earlier versions
+called this control **Announce Recording**. Choose a **Synthesizer** in the same
+tile, then click **Save settings**.
+
+![Mammal source tiles followed by the announcement checkbox and synthesizer selector](docs/images/user-guide/18-mammal-announcement-sources.png)
+
+| Synthesizer | How it works |
+| --- | --- |
+| **Automatic** | Prefers the built-in macOS `say` on Macs. Uses eSpeak NG on other hosts. |
+| **macOS say** | The default on Macs. Uses a matching installed Apple voice and works independently of SuperCollider. |
+| **Say quark (macOS)** | Uses Apple speech through the Say quark. Requires the quark and SuperCollider on the host Mac. |
+| **eSpeak NG** | Uses eSpeak NG for speech. Install it on the Gaiascapes host. |
+
+The Apple speech options can fall back to eSpeak NG when the requested voice or
+engine is unavailable. Settings reports a missing synthesizer when you try to
+enable announcements. For engine setup, see the [installation instructions](README.md).
+Set the dialect, voice variant, and speech volume in
+[Sound Choices](#background-announcements).
 
 ### Event sound sources
 
@@ -130,7 +149,7 @@ NOAA marine recordings come from the [NCEI passive acoustic archive](https://www
 
 ### Obtaining credentials
 
-Enter provider credentials in **Settings → Sound sources**. After saving,
+Enter provider credentials in **Settings → Sound Sources**. After saving,
 **Saved — enter only to replace** means Gaiascapes has stored the credential.
 Leave the field blank on later saves to keep the stored value.
 
@@ -138,7 +157,7 @@ Leave the field blank on later saves to keep the stored value.
 
 1. Sign in to Xeno-canto or [register an account](https://xeno-canto.org/account/register). Complete any email verification the site requests.
 2. Open [Your account](https://xeno-canto.org/account) and copy your API key.
-3. In **Settings → Sound sources**, enable **Birdsong** and choose **Xeno-canto** in **Birdsong source**, or enable **Frog Calls**. Paste the key into **Xeno-canto API key (shared)** in the tile you enabled.
+3. In **Settings → Sound Sources**, enable **Birdsong** and choose **Xeno-canto** in **Birdsong source**, or enable **Frog Calls**. Paste the key into **Xeno-canto API key (shared)** in the tile you enabled.
 4. Click **Save settings**. One saved key serves both tiles. Replacing it in either tile updates the shared key.
 5. In **Sound Choices**, select **Birdsong** or **Frog Calls** as the **Background**, then save.
 
@@ -150,7 +169,7 @@ Wikimedia Commons Birdsong and added bird or frog recordings are available witho
 2. Open the [EUMETSAT Data Store](https://data.eumetsat.int/).
 3. Open the menu under your username and select **API Key**. You can also open [API key management](https://api.eumetsat.int/api-key/) directly after signing in.
 4. Under **User Credentials**, reveal and copy the **Consumer Key** and **Consumer Secret**. Gaiascapes exchanges these values for an access token.
-5. In Gaiascapes, enable **Settings → Sound sources → EUMETSAT MTG Lightning Imager**, paste the two values into the matching fields, and click **Save settings**.
+5. In Gaiascapes, enable **Settings → Sound Sources → EUMETSAT MTG Lightning Imager**, paste the two values into the matching fields, and click **Save settings**.
 
 EUMETSAT illustrates key retrieval in its [Data Access Client training guide](https://classroom.eumetsat.int/pluginfile.php/58968/mod_resource/content/1/Data%20Access%20Services%20-%20EUMDAC%20Course%20Session2.pdf). If the Data Store denies access after authentication, check **My Data Licenses** for access to MTG LI Level 2 Lightning Flashes (`EO:EUM:DAT:0691`). See the [EUMETSAT Data Store FAQ](https://user.eumetsat.int/resources/user-guides/frequently-asked-questions-for-data-store).
 
@@ -162,13 +181,13 @@ right-click the page in Chrome and choose **Translate to English**, or use the
 
 1. Open the [KMA API Hub](https://apihub.kma.go.kr/). Choose **로그인** (Log in), then **회원가입** (Register) if you need an account. After signing in, open **마이페이지** (My Page) and copy your **인증키** (authentication key, called `authKey` in the API). See the [KMA API Hub registration and key guide](https://apihub.kma.go.kr/apiInfo.do).
 2. Open [KMA’s raw lightning observations API](https://apihub.kma.go.kr/apiList.do?apiMov=%EB%82%99%EB%A2%B0+%EC%9B%90%EC%8B%9C%EC%9E%90%EB%A3%8C+%EC%A1%B0%ED%9A%8C&seqApi=5&seqApiSub=264). Find **1.4** (lightning observations from April 2015 onward), which lists `lgt_kma_nx1.php`. Click **API 활용신청** (Apply for API access) beside that entry and complete the application. Check that access to this specific API is active if requests are denied.
-3. In **Settings → Sound sources**, enable **KMA lightning · South Korea**, paste your authentication key into **KMA API key**, and click **Save settings**.
+3. In **Settings → Sound Sources**, enable **KMA lightning · South Korea**, paste your authentication key into **KMA API key**, and click **Save settings**.
 
 To hear EUMETSAT or KMA lightning, choose **Thunder** in one of the three event slots under **Settings → Sound Choices**, save, and start Continuous playback. Thunder plays when the enabled sources report observations.
 
 ## Sound Choices
 
-Open **Settings → Sound Choices**. The listening button is on the right of the heading. The first row contains **Units**, **Announce Recorded Sounds**, and **Background**. Below it are three independent event tiles: **Event 1**, **Event 2**, and **Event 3**. The location-privacy checkbox is beneath the sound tiles. These controls stack on narrow screens.
+Open **Settings → Sound Choices**. The listening button is on the right of the heading. The first row contains **Units**, **Announce Background**, and **Background**. Below it are three independent event tiles: **Event 1**, **Event 2**, and **Event 3**. The location-privacy checkbox is beneath the sound tiles. These controls stack on narrow screens.
 
 ![Sound Choices showing listening controls, Units, announcement dialect and voice variant, Birdsong, and three event voices](docs/images/user-guide/06-sound-choices.png)
 
@@ -211,43 +230,48 @@ Recorded birds, frogs, whales, and dolphins are automatically volume-normalized 
 
 Choose **Imperial** or **Metric** to control displayed measurements, such as distance, swell height, wind speed, and temperature where shown. The Units tile is a display preference, not an audio layer. Latitude and longitude remain geographic coordinates in either setting.
 
-### Recorded sound announcements
+### Background announcements
 
-In **Sound Sources**, enable **Announce Recording** below the Background sources
-and choose its **Synthesizer**. Automatic prefers Say on supported Macs; Say also
-falls back to eSpeak NG when the chosen native voice is unavailable. Select
-eSpeak NG to always use that engine. In **Sound Choices → Announce Recorded Sounds**,
-choose a **Dialect** and **Voice variant** (Default, Male, or Female), set the volume
-at the bottom, and save settings. Each newly played animal
-recording announces its species and named location before the animal audio starts.
-The previous animal sound stops before speech, so speech and animal audio do not
-overlap. Disabled announcements retain the usual recording transitions. If speech
-fails, its error is shown and the animal recording still plays. Coordinate-only locations
-are skipped. Dialects change pronunciation; names use the original recording
-metadata and are not translated. The default is disabled, US English, 70% volume.
+Enable speech in [Sound Sources → Announce Background](#announce-background).
+Then open **Sound Choices → Announce Background** and set the following options
+before clicking **Save settings**.
 
-Say requires SuperCollider and the Say quark on the Gaiascapes Mac. For eSpeak NG
-playback or fallback, install eSpeak NG on the Gaiascapes host. Both engines
-synthesize speech locally. See the [installation instructions](README.md).
-Muting this device, stopping playback, or moving to another recording cancels
-its current announcement. Settings reports a missing engine when you try to
-enable announcements. The tile reports voice and synthesis errors during
-playback, and the recording still plays.
+| Control | What it does |
+| --- | --- |
+| **Dialect** | **Use system setting** follows the language resolved for the interface and uses bundled localized names when available. Choose a specific dialect to set the pronunciation yourself. A dialect override speaks animal names and places as written in the recording catalog. |
+| **Voice variant** | Choose **Female**, **Male**, or **Default**. **Default** lets Gaiascapes choose from the available voices for that dialect. Dialects with an installed Apple voice for the selected variant are marked **macOS say** and highlighted in light green. |
+| **Announcement volume** | Adjusts speech independently of the background sound. Set it to **0%** to silence speech. |
 
-On macOS, Say starts a short-lived SuperCollider language (`sclang`) worker for
-each uncached announcement. A second SuperCollider Dock icon may appear briefly
-while it generates speech; it is not loading the animal recording. Choosing
-**eSpeak NG** in **Sound sources → Announce Recording → Synthesizer** avoids that
-extra process. Repeated announcements may use the in-memory speech cache.
+On new installations, announcements start off. The tile defaults to **Use system
+setting**, **Female**, and **70%** volume.
+
+During playback, the outgoing background stops, the announcement plays, and the
+next background sound starts when speech finishes. For Ocean Swells and Storm
+Outlook, the tile shows the new forecast location and measurements as soon as
+the announcement starts, including on muted devices. The speech starts with
+the location when available and skips the tile title.
+
+| Background | What you hear |
+| --- | --- |
+| **Animal recordings** | The species and named recording location. Coordinate-only locations are skipped. |
+| **Ocean Swells** | The location, swell height, period, and direction for the live model estimate. If only overall wave height is available, the announcement calls it wave height. |
+| **Storm Outlook** | The forecast location, atmospheric instability (CAPE), and forecast wind gusts. |
+
+Swell height and wind speed follow **Units**. Forecast announcements omit missing
+measurements. On a remote device, choose **Listen on this device** to hear
+speech. Muting or stopping playback cancels speech on that device. If no
+listening device joins a forecast announcement, the host starts the background
+after a short wait. If speech fails, the tile reports the error and background
+playback continues.
 
 ### Background choices
 
 | Choice | Sound and dependency |
 | --- | --- |
 | **None** | No continuous background. Event voices can still play. |
-| **Bears** | Plays bundled bear recordings; enable Bears in Sound sources. |
+| **Bears** | Plays bundled bear recordings; enable Bears in Sound Sources. |
 | **Birdsong** | Plays recordings from the provider chosen in the Birdsong source tile. |
-| **Canine Calls** | Plays bundled canine recordings; enable Canine Calls in Sound sources. |
+| **Canine Calls** | Plays bundled canine recordings; enable Canine Calls in Sound Sources. |
 | **Dolphin Calls** | Plays curated dolphin recordings from the included sites. |
 | **Elephants** | Plays bundled elephant calls and rumbles; enable Elephants. |
 | **Feline Calls** | Plays bundled feline recordings; enable Feline Calls. |
@@ -281,9 +305,9 @@ A **lightning sample rate** slider appears under event slots assigned to Thunder
 
 The setting is shared: changing it under one Thunder slot updates the other visible sample-rate sliders. Each event slot’s volume remains independent.
 
-## Sound locations
+## Sound Locations
 
-Open **Settings → Sound locations**. The catalog tabs are alphabetized: Birdsong, Dolphin Calls, Frog Calls, Ocean Swells, Storm Outlook, and Whale Song. Selecting a tab edits that sound’s locations; it does not change the Background choice.
+Open **Settings → Sound Locations**. The catalog tabs are alphabetized: Birdsong, Dolphin Calls, Frog Calls, Ocean Swells, Storm Outlook, and Whale Song. Selecting a tab edits that sound’s locations; it does not change the Background choice.
 
 ### Editable location catalogs
 
@@ -329,6 +353,26 @@ Map points identify documented recording locations or approximate study regions,
 **Restore defaults** resets the active catalog in the editor. For editable catalogs, it restores the default 19 points. For Whale Song and Dolphin Calls, it includes every available site again. Click **Save settings** to persist the reset. It does not reset every sound’s catalog at once.
 
 ## Display
+
+### Language
+
+Open **Settings → Display → Language**. **System** is the default and uses
+the viewing browser or desktop webview’s language preference. **English**
+forces US English on this installation. Click **Save settings** to reload the
+interface in the selected mode.
+
+System supports English, Modern Standard Arabic, German, Latin American Spanish,
+Canadian French, Hindi, Indonesian, Italian, Japanese, Javanese, Dutch, Polish,
+Brazilian Portuguese, Sundanese, Ukrainian, and Simplified Chinese. A supported
+language can use your regional date and number conventions. Unsupported languages and Traditional Chinese
+use English interface text. Map controls and dialogs follow the selected
+language. The offline map magnifier shows localized place names where available.
+The animal companion opens the corresponding Wikipedia article when one exists,
+and labels an English fallback.
+
+Indonesian has a matching voice on macOS and in eSpeak NG. With **Use system
+setting**, Javanese and Sundanese use localized names where available and the
+Indonesian voice. The announcement settings report that voice fallback.
 
 ### Theme
 
@@ -390,7 +434,7 @@ On narrow screens, the playback controls and gear remain stacked and centered be
 
 ![The same narrow-screen page scrolled down to its three stacked status tiles](docs/images/user-guide/22-mobile-status.png)
 
-In Settings, the section buttons move above the content. The listening button is in the Sound Choices heading. Units, Announce Recorded Sounds, Background, and the event tiles stack below it. Scroll inside the settings content to reach the lower controls. The **×** remains in the dialog header and **Save settings** in its footer.
+In Settings, the section buttons move above the content. The listening button is in the Sound Choices heading. Units, Announce Background, Background, and the event tiles stack below it. Scroll inside the settings content to reach the lower controls. The **×** remains in the dialog header and **Save settings** in its footer.
 
 ![Mobile Sound Choices with the listening button in its heading and Units below](docs/images/user-guide/17-mobile-listening.png)
 
@@ -413,14 +457,14 @@ the game and controls when clues and answers appear.
 
 Complete setup before showing the screen to the players.
 
-1. In **Settings → Sound sources**, enable the animal recording source you want
-   to use. Clear the checkbox beside **Announce Recording** so spoken names will
+1. In **Settings → Sound Sources**, enable the animal recording source you want
+   to use. Clear the checkbox beside **Announce Background** so spoken names will
    not give away the answer.
 2. In **Sound Choices**, select that animal source as **Background**. Set
    **Event 1**, **Event 2**, and **Event 3** to **None** to avoid unrelated sounds
    during the quiz. Set a comfortable Background volume and save settings.
    If needed, select **Listen on this device** for the browser presenting the quiz.
-3. In **Sound locations**, set **Sound location order** to **Random**, then save.
+3. In **Sound Locations**, set **Sound location order** to **Random**, then save.
    Random changes the order of sites within the selected background collection;
    it does not mix different background sound choices. Mammal sources keep their
    fixed recording sites.
@@ -462,7 +506,7 @@ updates remain hidden until the player selects Reveal.
 
 ### Sound location order
 
-In **Settings → Sound locations**, choose **Sequential** (the default) or **Random** in **Sound location order**, below the map and location list, then save settings. Projection Model is in **Display → Map**. Random visits each background location once
+In **Settings → Sound Locations**, choose **Sequential** (the default) or **Random** in **Sound location order**, below the map and location list, then save settings. Projection Model is in **Display → Map**. Random visits each background location once
 per shuffled round, then reshuffles; recordings continue to the next clip at each
 site on subsequent rounds. It applies to birds, frogs, whales, dolphins, the mammal collections, ocean
 swell, and storm outlook. Actual recording coordinates remain unchanged.

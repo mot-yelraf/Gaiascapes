@@ -1,4 +1,4 @@
-/* Spoken recording labels share the unlocked recording audio context.
+/* Spoken background announcements share the unlocked recording audio context.
  * Each device cancels stale speech independently of the host and other players.
  */
 globalThis.recordingAnnouncements = (() => {
@@ -36,23 +36,28 @@ globalThis.recordingAnnouncements = (() => {
     }
   }
 
-  async function play(cue) {
+  async function play(cue, beforeForecast = false) {
     if (cue.sequence === lastSequence) return;
     stop();
     if (!enabled()) return;
     lastSequence = cue.sequence;
     const current = generation;
+    const endpoint = `/api/announcements/${encodeURIComponent(cue.sequence)}`;
+    const listener = beforeForecast ? crypto.getRandomValues(new Uint32Array(4)).join("-") : "";
+    const query = listener ? `?listener=${listener}` : "";
     const requestController = new AbortController();
     controller = requestController;
-    const timeout = setTimeout(() => requestController.abort(new Error("Announcement timed out")), 45000);
+    const timeout = setTimeout(() => requestController.abort(new Error(uiText("Announcement timed out"))), 45000);
     let audio;
     let url;
     let onAbort;
     try {
-      const response = await fetch(`/api/announcements/${encodeURIComponent(cue.sequence)}`, {signal: requestController.signal});
+      const response = await fetch(endpoint + query, {signal: requestController.signal});
+      if (generation !== current) return;
+      if (response.status === 204 || (listener && response.status === 404)) return;
       if (!response.ok) {
         const error = await response.json().catch(() => ({}));
-        throw new Error(error.detail || `Announcement unavailable (HTTP ${response.status})`);
+        throw new Error(typeof error.detail === "string" ? uiText(error.detail) : uiText("Announcement unavailable (HTTP {value1})", {value1: response.status}));
       }
       url = URL.createObjectURL(await response.blob());
       if (generation !== current) return;
@@ -68,12 +73,20 @@ globalThis.recordingAnnouncements = (() => {
         requestController.signal.addEventListener("abort", onAbort, {once: true});
       });
       requestController.signal.throwIfAborted();
-      status.textContent = response.headers?.get("X-Announcement-Fallback") || "";
+      const fallback = response.headers?.get("X-Announcement-Fallback");
+      const original = response.headers?.get("X-Announcement-Original-Names") === "true";
+      const regionalFallback = response.headers?.get("X-Announcement-Voice-Fallback") === "id";
+      status.textContent = [
+        fallback && uiText(fallback),
+        regionalFallback && uiText("Using the Indonesian voice for {language}.", {
+          language: uiText(uiLocale.language === "jv" ? "Javanese" : "Sundanese"),
+        }),
+        original && uiText("Announcements use original wording where a localized name is unavailable."),
+      ].filter(Boolean).join(" ");
       await Promise.all([audio.play(), ended]);
     } catch (error) {
       if (generation === current) {
-        status.textContent = `Announcement unavailable: ${error.message}`;
-        stop();
+        status.textContent = uiText("Announcement unavailable: {value1}", {value1: error.message});
       }
     } finally {
       clearTimeout(timeout);
@@ -81,6 +94,7 @@ globalThis.recordingAnnouncements = (() => {
       if (onAbort) requestController.signal.removeEventListener("abort", onAbort);
       if (player === audio) player = null;
       release(audio);
+      if (listener) fetch(`${endpoint}/finished${query}`, {method: "POST", keepalive: true}).catch(() => {});
     }
   }
 

@@ -313,7 +313,7 @@ button.quiet { padding: 7px 10px; color: var(--muted); background: transparent; 
 .icon-button { width: 2.5rem; height: 2.5rem; padding: 0; border-radius: 50%; font-size: 1.5rem; }
 .modal-layout { display: grid; grid-template-columns: 14rem 1fr; flex: 1 1 auto; min-height: 0; }
 .settings-menu { display: flex; flex-direction: column; gap: .35rem; padding: 1rem; background: #0c1511; border-right: 1px solid var(--line); }
-.settings-tab { padding: .8rem .9rem; border-color: transparent; background: transparent; color: var(--muted); text-align: left; font-weight: 700; }
+.settings-tab { padding: .8rem .9rem; border-color: transparent; background: transparent; color: var(--muted); text-align: left; font-weight: 700; text-transform: capitalize; }
 .settings-tab:hover { background: rgba(255,255,255,.04); }
 .settings-tab.is-active { color: var(--ink); border-color: var(--line); background: #17231e; box-shadow: 0 4px 12px rgba(0,0,0,.2); }
 .settings-content { min-width: 0; min-height: 0; overflow: hidden; background: #101915; }
@@ -677,6 +677,13 @@ main.has-animal > [data-app-view] { grid-column: 2; grid-row: 2; min-width: 0; }
 .sound-choices-heading > .device-listening { display: grid; flex: 0 0 auto; max-width: 15rem; text-align: right; }
 .announcement-dialect { display: grid; gap: .4rem; }
 .announcement-dialect select { width: 100%; min-width: 0; padding: .4rem; font: inherit; font-size: .75rem; }
+#announcementVoice.macos-say-available, #announcementVoice option.macos-say-available {
+  background-color: #dcefdc;
+  color: #183521;
+}
+@supports (appearance: base-select) {
+  #announcementVoice, #announcementVoice::picker(select) { appearance: base-select; }
+}
 #announcementStatus { color: var(--muted); font-size: .75rem; line-height: 1.4; }
 #announcementStatus:empty { display: none; }
 @media (max-width: 600px) {
@@ -719,3 +726,10 @@ main.has-animal > [data-app-view] { grid-column: 2; grid-row: 2; min-width: 0; }
 
 .settings-pane[data-pane="theme"] > .pane-heading { padding-bottom: 0; border-bottom: 0; }
 .settings-pane[data-pane="theme"] > .pane-heading ~ .pane-heading { margin-top: 1.5rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
+
+/* Geographic east and west are physical positions in either reading direction. */
+[dir="rtl"] main.has-animal { direction: ltr; }
+[dir="rtl"] main.has-animal > * { direction: rtl; }
+#worldMap, #forecastLocationMap, .map-magnifier-lens { direction: ltr; }
+
+[dir="rtl"] .sound-navigation button { transform: scaleX(-1); }

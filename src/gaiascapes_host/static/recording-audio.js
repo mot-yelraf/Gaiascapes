@@ -21,7 +21,7 @@ const recordingNormalizer = (() => {
       for (const channel of channels) {
         for (let i = start; i < end; i++) {
           const sample = channel[i];
-          if (!Number.isFinite(sample)) throw new Error("Recording contains invalid audio samples");
+          if (!Number.isFinite(sample)) throw new Error(uiText("Recording contains invalid audio samples"));
           peak = Math.max(peak, Math.abs(sample));
           energy += sample * sample;
         }
@@ -42,7 +42,7 @@ const recordingNormalizer = (() => {
   async function resume() {
     if (!context || context.state === "closed") {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) throw new Error("This browser does not support recording normalization");
+      if (!AudioContextClass) throw new Error(uiText("This browser does not support recording normalization"));
       context = new AudioContextClass();
       // A sample ceiling protects crossfade peaks without the automatic makeup
       // gain of DynamicsCompressorNode, which would amplify quiet recordings.
@@ -53,7 +53,7 @@ const recordingNormalizer = (() => {
       outputAnalysers = null;
     }
     await withTimeout(context.resume());
-    if (context.state !== "running") throw new Error("Select Start or Preview to allow normalized audio");
+    if (context.state !== "running") throw new Error(uiText("Select Start or Preview to allow normalized audio"));
   }
 
   /** Read short-term RMS from the louder output channel without altering playback. */
@@ -84,7 +84,7 @@ const recordingNormalizer = (() => {
     let timer;
     try {
       return await Promise.race([operation, new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error("Audio did not resume; select Start or Preview to retry")), 5000);
+        timer = setTimeout(() => reject(new Error(uiText("Audio did not resume; select Start or Preview to retry"))), 5000);
       })]);
     } finally {
       clearTimeout(timer);
@@ -146,7 +146,7 @@ const recordingNormalizer = (() => {
     let gain = gains.get(url);
     if (gain === undefined || audio.webAudio) {
       const response = await fetch(url, {signal});
-      if (!response.ok) throw new Error(`Unable to load recording (HTTP ${response.status})`);
+      if (!response.ok) throw new Error(uiText("Unable to load recording (HTTP {value1})", {value1: response.status}));
       const bytes = await response.arrayBuffer();
       let buffer;
       try {

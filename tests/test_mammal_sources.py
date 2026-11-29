@@ -55,7 +55,7 @@ def test_mammal_tiles_have_art_and_no_location_picker(tmp_path):
             assert f'<option value="{kind}" ' in home
             assert counts[kind] == len(getattr(app.state.service, kind).recordings) > 0
             assert f'data-location-catalog="{kind}"' not in home
-            assert home.index(f'id="source_{kind}"') < home.index('aria-label="Announce Recording"')
+            assert home.index(f'id="source_{kind}"') < home.index('aria-label="Announce Background"')
             image = client.get(f"/static/sound-{kind}.svg")
             assert image.status_code == 200
             root = ET.fromstring(image.content)

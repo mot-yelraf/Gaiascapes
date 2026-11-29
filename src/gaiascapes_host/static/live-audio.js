@@ -16,7 +16,7 @@ class LiveAudioPlayer {
   async unlock(reset = false) {
     if (!this.context || this.context.state === 'closed') {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) throw new Error('This browser does not support audio playback.');
+      if (!AudioContextClass) throw new Error(uiText("This browser does not support audio playback."));
       this.context = new AudioContextClass();
     }
     const context = this.context;
@@ -25,12 +25,12 @@ class LiveAudioPlayer {
       const operation = reset && context.state === 'running'
         ? context.suspend().then(() => context.resume()) : context.resume();
       await Promise.race([operation, new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('Audio did not resume. Tap Listen to retry.')), 5000);
+        timer = setTimeout(() => reject(new Error(uiText("Audio did not resume. Tap Listen to retry."))), 5000);
       })]);
     } finally {
       clearTimeout(timer);
     }
-    if (context.state !== 'running') throw new Error('Tap Listen to allow audio playback.');
+    if (context.state !== 'running') throw new Error(uiText("Tap Listen to allow audio playback."));
   }
 
   /** Resume the existing audio context and replace any pre-sleep stream. */
@@ -60,10 +60,10 @@ class LiveAudioPlayer {
     this.sequence = null;
     const timeout = setTimeout(() => controller.abort(), 10000);
     try {
-      if (!context || context.state !== 'running') throw new Error('Tap Listen to allow audio playback.');
+      if (!context || context.state !== 'running') throw new Error(uiText("Tap Listen to allow audio playback."));
       const response = await fetch('/api/audio/stream', {signal: controller.signal, cache: 'no-store'});
-      if (!response.ok) throw new Error(`Host audio unavailable (HTTP ${response.status}).`);
-      if (!response.body) throw new Error('This browser does not support live audio streaming.');
+      if (!response.ok) throw new Error(uiText("Host audio unavailable (HTTP {value1}).", {value1: response.status}));
+      if (!response.body) throw new Error(uiText("This browser does not support live audio streaming."));
       if (controller !== this.controller || !this.wanted) return;
       this.onState('listening');
       this.read(response.body.getReader(), controller).catch(error => this.reconnect(controller, error));
@@ -96,14 +96,14 @@ class LiveAudioPlayer {
           chunk = await Promise.race([
             reader.read(),
             new Promise((_, reject) => {
-              timer = setTimeout(() => reject(new Error('Host audio stalled.')), 10000);
+              timer = setTimeout(() => reject(new Error(uiText("Host audio stalled."))), 10000);
             }),
           ]);
         } finally {
           clearTimeout(timer);
         }
         const {value, done} = chunk;
-        if (done) throw new Error('Host audio disconnected. Tap Listen to reconnect.');
+        if (done) throw new Error(uiText("Host audio disconnected. Tap Listen to reconnect."));
         const bytes = new Uint8Array(pending.length + value.length);
         bytes.set(pending);
         bytes.set(value, pending.length);
@@ -120,13 +120,13 @@ class LiveAudioPlayer {
   }
 
   schedule(packet) {
-    if (packet.getUint32(0, false) !== 0x47414941) throw new Error('Invalid host audio stream.');
+    if (packet.getUint32(0, false) !== 0x47414941) throw new Error(uiText("Invalid host audio stream."));
     const sequence = packet.getUint32(4, true);
     const rate = packet.getUint32(8, true);
-    if (rate < 8000 || rate > 192000) throw new Error('Invalid host audio sample rate.');
+    if (rate < 8000 || rate > 192000) throw new Error(uiText("Invalid host audio sample rate."));
     const context = this.context;
     if (!context || context.state !== 'running') {
-      throw new Error('Audio was paused by this browser. Tap Listen to reconnect.');
+      throw new Error(uiText("Audio was paused by this browser. Tap Listen to reconnect."));
     }
     if (this.sequence !== null && sequence <= this.sequence) return;
     const duration = 512 / rate;
@@ -141,7 +141,7 @@ class LiveAudioPlayer {
       const samples = buffer.getChannelData(channel);
       for (let frame = 0; frame < 512; frame++) {
         const value = packet.getFloat32(12 + (frame * 2 + channel) * 4, true);
-        if (!Number.isFinite(value)) throw new Error('Invalid host audio sample.');
+        if (!Number.isFinite(value)) throw new Error(uiText("Invalid host audio sample."));
         samples[frame] = Math.max(-0.95, Math.min(0.95, value));
       }
     }

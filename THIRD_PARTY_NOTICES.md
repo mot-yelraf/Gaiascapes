@@ -158,6 +158,12 @@ coordinates, and timezone are held only in process memory; Gaiascapes does not
 store the IP address returned by either provider. Their respective terms and
 privacy policies apply to these requests.
 
+## Localized wildlife names
+
+Bundled species display names are drawn from corresponding Wikipedia article
+titles through [Wikimedia language links](https://www.mediawiki.org/wiki/API:Langlinks).
+The animal companion links to the selected article and its attribution.
+
 ## Natural Earth map data
 
 The world coastline geometry embedded in `assets/gaia-scape-icon.svg` and
@@ -178,15 +184,19 @@ using Pillow and NumPy (build-time dependencies only).
 - Archive: <https://naturalearth.s3.amazonaws.com/50m_raster/NE1_50M_SR_W.zip>
 
 The offline map magnifier uses Natural Earth I with Shaded Relief and Water
-(`NE1_LR_LC_SR_W`) and Populated Places Simple (version 5.1.2).
+(`NE1_LR_LC_SR_W`) and Populated Places (version 5.1.2).
 The terrain is resized and split into JPEG tiles. The place data retains
 names and coordinates, ordered by Natural Earth's scale rank and population.
+Place-name overlays use Natural Earth’s language-specific name fields.
+The Javanese and Sundanese overlays use Latin-script place labels from
+[Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing), matched to
+Natural Earth’s populated places.
 To rebuild the assets, run
-`python scripts/build_map_magnifier.py NE1_LR_LC_SR_W.zip ne_10m_populated_places_simple.zip`
+`python scripts/build_map_magnifier.py NE1_LR_LC_SR_W.zip ne_10m_populated_places.zip`
 with Pillow and pyshp installed.
 
 - Terrain archive: <https://naturalearth.s3.amazonaws.com/10m_raster/NE1_LR_LC_SR_W.zip>
-- Place archive: <https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_populated_places_simple.zip>
+- Place archive: <https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_populated_places.zip>
 
 Credit: Made with Natural Earth. The geometry has been transformed and styled
 for Gaiascapes; Natural Earth does not warrant its accuracy or endorse this

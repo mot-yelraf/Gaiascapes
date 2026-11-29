@@ -14,12 +14,29 @@ import pytest
 STATIC = Path(__file__).parents[1] / 'src/gaiascapes_host/static'
 
 
+# Each VM represents a page whose template loads localization.js first.
+LOCALIZED_VM = r"""
+(() => {
+ const vm = require('node:vm');
+ const fs = require('node:fs');
+ const path = require('node:path');
+ const localization = fs.readFileSync(path.join(path.dirname(process.argv[1]), 'localization.js'), 'utf8');
+ const createContext = vm.createContext;
+ vm.createContext = (sandbox, options) => {
+   const context = createContext(sandbox, options);
+   vm.runInContext(localization, context);
+   return context;
+ };
+})();
+"""
+
+
 def run_node(script, filename):
     """Run a JavaScript recovery scenario against the production source."""
     node = shutil.which('node')
     if node is None:
         pytest.skip('Node.js is required for browser recovery tests')
-    result = subprocess.run([node, '-e', script, str(STATIC / filename)],
+    result = subprocess.run([node, '-e', LOCALIZED_VM + script, str(STATIC / filename)],
                             capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr
 
@@ -138,6 +155,35 @@ vm.runInContext(source.slice(source.indexOf('async function updateEmittedCues()'
  assert.equal(scope.observedCueSequence,4);
  await vm.runInContext('updateEmittedCues()',scope);
  assert.deepEqual(played,[3]); // A repeated response cannot restart a recording.
+})().catch(e=>{console.error(e);process.exitCode=1});
+''','app.js')
+
+
+def test_forecast_tile_updates_when_speech_starts_even_on_muted_devices():
+    run_node(r'''
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const source=fs.readFileSync(process.argv[1],'utf8');
+const actions=[];
+const oldEvent={kind:'storm_potential',traits:{place:'Old forecast'}};
+const forecast={sequence:2,event:{kind:'storm_potential',traits:{place:'Kenya',cape_jkg:1450}}};
+const scope=vm.createContext({
+ cuePollInFlight:false,cuePollController:null,wakeRecoveryInFlight:false,AbortController,
+ observedCueSequence:0,RECORDED_BACKGROUNDS:[],deviceMuted:false,deviceListening:true,
+ recordingKind:null,request:async()=>({latest_sequence:2,forecast_announcement:forecast,
+  cues:[{sequence:1,event:oldEvent,role:'background',history_updated:false}]}),
+ cueRole:cue=>cue.role,animateCapturedEvent(){},setTimeout(){},console,
+ updateBackgroundStatus:event=>actions.push(['tile',event]),
+ recordingAnnouncements:{enabled:()=>true,play:cue=>actions.push(['speech',cue.event])},
+});
+vm.runInContext(source.slice(source.indexOf('async function updateEmittedCues()'),
+ source.indexOf('\nasync function recoverAfterWake()')),scope);
+(async()=>{
+ await vm.runInContext('updateEmittedCues()',scope);
+ assert.deepEqual(actions,[['tile',forecast.event],['speech',forecast.event]]);
+ actions.length=0;
+ scope.deviceMuted=true;
+ await vm.runInContext('updateEmittedCues()',scope);
+ assert.deepEqual(actions,[['tile',forecast.event]]);
 })().catch(e=>{console.error(e);process.exitCode=1});
 ''','app.js')
 

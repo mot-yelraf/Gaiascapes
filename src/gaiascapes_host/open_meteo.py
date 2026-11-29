@@ -197,12 +197,16 @@ def parse_storm_document(document, locations=STORM_LOCATIONS, now=None):
         index = _nearest_index(timestamps, now)
         if index is None:
             continue
-        cape = _at(hourly, "cape", index) or 0.0
+        cape_measurement = _at(hourly, "cape", index)
+        gust_measurement = _at(hourly, "wind_gusts_10m", index)
+        cape = cape_measurement or 0.0
         weather_code = int(_at(hourly, "weather_code", index) or 0)
         showers = _at(hourly, "showers", index) or 0.0
-        gust = _at(hourly, "wind_gusts_10m", index) or 0.0
+        gust = gust_measurement or 0.0
         if cape < 600.0 and weather_code not in (95, 96, 99):
             continue
+        missing = [name for name, value in (("cape_jkg", cape_measurement),
+                   ("wind_gust_kmh", gust_measurement)) if value is None]
         strength = max(0.0, min(1.0, max(cape / 3000.0, showers / 20.0, gust / 140.0)))
         events.append(
             GaiaEvent(
@@ -220,6 +224,7 @@ def parse_storm_document(document, locations=STORM_LOCATIONS, now=None):
                     "weather_code": weather_code,
                     "showers_mm": showers,
                     "wind_gust_kmh": gust,
+                    **({"missing_forecast_fields": missing} if missing else {}),
                     "forecast": True,
                 },
             )

@@ -188,7 +188,7 @@ def test_web_app_captures_and_reports_status(tmp_path):
             artwork = client.get(f"/static/sound-{sound}.svg")
             assert artwork.status_code == 200
             assert 'viewBox="0 0 512 512"' in artwork.text
-        assert "Open-Meteo surf & tides" in home.text
+        assert "Open-Meteo surf &amp; tides" in home.text
         assert 'id="sourceGlm"' in home.text
         assert "NOAA GOES GLM lightning" in home.text
         assert "<h3>Event History</h3>" in home.text
@@ -265,47 +265,47 @@ def test_web_app_captures_and_reports_status(tmp_path):
         assert '["lightning_glass", "natural_thunder"].includes(instrument)' in script
         assert "cue.volume ?? 1" in script
         assert "baseScale * visualVolume" in script
-        assert 'return "Storm Outlook"' in script
+        assert 'return uiText("Storm Outlook")' in script
         assert 'capeUnit: "ft²/s²"' in script
         assert 'showersUnit: "in"' in script
         assert 'gustUnit: "mph"' in script
-        assert 'details.textContent = `Wind gusts ${measurements.gust.toFixed(0)} ${measurements.gustUnit}`' in script
+        assert 'details.textContent = uiText("Wind gusts {value1} {value2}"' in script
         assert "details.textContent = `Showers" not in script
-        assert 'label: "Weak"' in script
-        assert 'label: "Modest"' in script
-        assert 'label: "Substantial"' in script
-        assert 'label: "Strong"' in script
+        assert 'label: uiText("Weak")' in script
+        assert 'label: uiText("Modest")' in script
+        assert 'label: uiText("Substantial")' in script
+        assert 'label: uiText("Strong")' in script
         assert "storm-cape-pill" in script
-        assert 'label: "Minimal"' in script
-        assert 'label: "Small"' in script
-        assert 'label: "Moderate"' in script
-        assert 'label: "Large"' in script
-        assert 'label: "Very Large"' in script
-        assert 'label: "Extreme"' in script
+        assert 'label: uiText("Minimal")' in script
+        assert 'label: uiText("Small")' in script
+        assert 'label: uiText("Moderate")' in script
+        assert 'label: uiText("Large")' in script
+        assert 'label: uiText("Very Large")' in script
+        assert 'label: uiText("Extreme")' in script
         assert "swell-height-pill" in script
         assert "LIGHTNING_INTENSITY_HOLD_MS = 3000" in script
-        assert 'label: "Faint"' in script
-        assert 'label: "Intense"' in script
+        assert 'label: uiText("Faint")' in script
+        assert 'label: uiText("Intense")' in script
         assert "lightning-intensity-pill" in script
         assert "element.append(pill, observation)" in script
         assert "lightning-characteristics-details" not in script
         assert "flash_energy_j" in script
         assert "flash_radiance_mw_m2_sr" in script
-        assert 'return compact ? "MTG-LI · 12m delay"' in script
+        assert 'return compact ? uiText("MTG-LI · 12m delay")' in script
         assert "flash_duration_ms" in script
         assert 'areaUnit: "mi²"' in script
         assert 'durationUnit: "s"' in script
-        assert 'return `${footPounds.toExponential(1)} ft·lbf`' in script
+        assert 'return uiText("{value1} ft·lbf", {value1: footPounds.toExponential(1)})' in script
         assert 'return `${miles.toFixed(1)} mi`' in script
         assert "displayedLightningUnits !== selectedUnits" in script
-        assert 'label: "Micro"' in script
-        assert 'label: "Minor"' in script
-        assert 'label: "Light"' in script
-        assert 'label: "Major"' in script
-        assert 'label: "Great"' in script
+        assert 'label: uiText("Micro")' in script
+        assert 'label: uiText("Minor")' in script
+        assert 'label: uiText("Light")' in script
+        assert 'label: uiText("Major")' in script
+        assert 'label: uiText("Great")' in script
         assert "earthquake-magnitude-pill" in script
-        assert 'return "Lightning R2D2"' in script
-        assert 'return "Thunder"' in script
+        assert 'return uiText("Lightning R2D2")' in script
+        assert 'return uiText("Thunder")' in script
         assert "updateBackgroundStatus(null)" in script
         stylesheet = client.get("/static/app.css").text
         assert ".storm-cape--weak" in stylesheet
@@ -2912,6 +2912,7 @@ def test_display_settings_persist_and_restore_without_browser_storage(tmp_path, 
     import json
 
     selected = {
+        "language_mode": "english",
         "theme": "ocean", "background_animation": animation,
         "background_murmuration_palette": "wildflower",
         "background_palette": "random", "background_paint_shape": "spiral",
