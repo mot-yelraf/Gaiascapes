@@ -548,22 +548,24 @@ local media cache by the web view, so it does not require a SuperCollider sample
 
 LAN browsers can choose **Listen on this device** in **Settings → Sound Choices**, at the right of the Sound Choices heading, to hear the
 complete soundscape, or **Mute this device** to stop only their own playback.
-Enable **Announce Recording** in **Sound Sources**, in its own row below Background,
-and select Automatic, Say quark (macOS), or eSpeak NG. In **Sound Choices**, the
-**Announce Recorded Sounds** tile after Units controls dialect, voice variant
+Enable **Announce Background** in **Sound Sources**, in its own row below Background,
+and select **Automatic**, **macOS say**, **Say quark (macOS)**, or **eSpeak NG**.
+In **Sound Choices**, the
+**Announce Background** tile after Units controls dialect, voice variant
 (Default, Male, or Female), and volume. Save settings to apply both.
-Announcements speak the species and named location.
-Coordinates alone are omitted; names retain the recording metadata's language.
-Announcements finish before the animal recording starts, without overlapping the
-previous animal sound. Disabled announcements retain the existing playback behavior.
-Speech failures are shown and animal playback continues. Announcements follow each
-listening device's mute and playback state. Say requires SuperCollider; eSpeak NG
-can provide announcements independently.
+New installations default to **Use system setting** and **Female**. The dialect
+follows the interface language in System mode. Recording announcements speak the
+species and named location before the animal sound starts. Live Ocean Swells
+announce location, height, period, and direction. Storm Outlook announces
+location, atmospheric instability (CAPE), and wind gusts. Forecast speech
+finishes before the new synthesized background begins. Each listening device controls its speech
+through its own mute and playback state.
 
-On macOS, rerun `install.sh` from the updated checkout and accept the Say quark
-offer, then select **Automatic** or **Say quark (macOS)**. SuperCollider alone
-does not include this quark. eSpeak NG is not required when Say supports the
-selected voice.
+On Macs, **macOS say** is the default synthesizer. Both **macOS say** and
+**Automatic** use the built-in `/usr/bin/say` with a matching installed voice
+at its default speaking rate. Both render announcements without starting
+SuperCollider.
+The separate **Say quark (macOS)** option uses SuperCollider.
 
 For other hosts or an optional fallback, install
 [eSpeak NG](https://github.com/espeak-ng/espeak-ng) on the host:
@@ -574,19 +576,11 @@ For other hosts or an optional fallback, install
   [official releases](https://github.com/espeak-ng/espeak-ng/releases). Gaiascapes
   checks PATH and the standard `Program Files/eSpeak NG` directories.
 
-Automatic prefers the [SuperCollider Say quark](https://github.com/adcxyz/say)
-on macOS. Gaiascapes uses macOS 10.11 as a conservative compatibility floor based
-on the oldest version mentioned in the quark documentation; upstream declares no
-minimum. The installed SuperCollider version must also support the host OS.
-Install the quark in SuperCollider with `Quarks.install("https://github.com/adcxyz/say")`.
-Gaiascapes detects its standard `downloaded-quarks/say` or `Extensions/say` directory
-and a standard SuperCollider app installation (or `sclang` on PATH).
-A standalone language worker renders speech without booting the audio server.
-Its configuration and scratch files stay under the selected data directory.
-If Say, SuperCollider, the requested native dialect/variant, or native rendering
-is unavailable, eSpeak NG takes over and the tile reports the fallback. Selecting
-eSpeak NG explicitly bypasses native speech. If no fallback is installed, a Say
-failure reports the native error and animal playback continues.
+If the selected native voice or engine is unavailable, eSpeak NG takes over
+when installed and the tile reports the fallback. If speech fails, the animal
+recording still plays. The optional [Say quark](https://github.com/adcxyz/say)
+requires a compatible SuperCollider installation. Its language worker keeps
+configuration and scratch files under the selected data directory.
 
 Restart the host after installation if its PATH changed. The engine is optional
 and separately installed; other audio remains available without it. Available
@@ -633,7 +627,7 @@ volume sliders sit beneath each Preview button for
 Event 1, Event 2, Event 3, and Background. New installations enable all background
 sources and USGS/NOAA event sources, with Commons Birdsong as Background,
 Earthquake in Event 1, Thunder in Event 2, and None in Event 3. Units default to
-Metric, host location is shown, and Announce Recording is disabled. Saved choices
+Metric, host location is shown, and Announce Background is disabled. Saved choices
 are preserved during upgrades. OSC host and port can be overridden with
 `GAIA_SCAPE_OSC_HOST` and `GAIA_SCAPE_OSC_PORT`; change `oscPort` in the
 SuperCollider script when selecting another receive port.

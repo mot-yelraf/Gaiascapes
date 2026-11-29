@@ -122,6 +122,36 @@ globalThis.animalWikipedia = (() => {
   });
   dialog.addEventListener("close", () => button.setAttribute("aria-expanded", "false"));
 
+  async function fetchArticle(language, title, signal, linkedLanguage) {
+    const query = new URLSearchParams({action: "query", format: "json", formatversion: "2",
+      origin: "*", redirects: "1", titles: title, prop: "pageimages|extracts|pageprops",
+      piprop: "thumbnail|name", pithumbsize: "640", pilicense: "free", explaintext: "1"});
+    if (linkedLanguage) {
+      query.set("prop", query.get("prop") + "|langlinks");
+      query.set("lllang", linkedLanguage);
+    }
+    if (language === "zh") query.set("variant", "zh-hans");
+    const response = await fetch(`https://${language}.wikipedia.org/w/api.php?${query}`, {signal});
+    if (!response.ok) throw new Error(uiText("HTTP {status}", {status: response.status}));
+    const page = (await response.json()).query?.pages?.[0];
+    return page && !page.missing && page.pageprops?.disambiguation === undefined
+      ? {...page, language} : null;
+  }
+
+  async function articleFor(title, language, signal) {
+    const english = await fetchArticle("en", title, signal, language === "en" ? null : language);
+    const link = english?.langlinks?.[0]?.title;
+    if (link) {
+      const localized = await fetchArticle(language, link, signal).catch(error => {
+        if (signal.aborted) throw error;
+        return null;
+      });
+      if (localized?.extract) return localized;
+    }
+    if (!english?.extract) throw new Error(uiText("No matching article"));
+    return english;
+  }
+
   async function update(event) {
     currentEvent = event;
     refreshPointer();
@@ -143,7 +173,7 @@ globalThis.animalWikipedia = (() => {
     picture.onerror = null;
     picture.removeAttribute("src");
     credit.hidden = true;
-    credit.textContent = "Image credits and license";
+    credit.textContent = uiText("Image credits and license");
     credit.onclick = null;
     credit.removeAttribute("href");
     button.disabled = true;
@@ -156,43 +186,46 @@ globalThis.animalWikipedia = (() => {
       picture.hidden = false;
       picture.onerror = () => {
         picture.hidden = true;
-        caption.textContent = `${name} · Image unavailable`;
+        caption.textContent = uiText("{value1} · Image unavailable", {value1: name});
         refreshPointer();
       };
       const attribution = [supplied.creator, supplied.license, supplied.context].filter(Boolean).join(" · ");
-      credit.textContent = attribution || "Image source";
+      credit.textContent = attribution || uiText("Image source");
       if (supplied.source_url?.startsWith("https://")) credit.href = supplied.source_url;
       else if (supplied.license_url?.startsWith("https://")) credit.href = supplied.license_url;
       credit.hidden = !attribution && !credit.getAttribute("href");
       return;
     }
-    caption.textContent = `${title} · Loading Wikipedia…`;
+    caption.textContent = uiText("{value1} · Loading Wikipedia…", {value1: title});
     const requestController = new AbortController();
     controller = requestController;
     const timeout = setTimeout(() => requestController.abort(), 12000);
     try {
-      let page = cache.get(title);
+      const language = uiLocale.language || "en";
+      const key = `${language}:${title}`;
+      let page = cache.get(key);
       if (!page) {
-        const query = new URLSearchParams({action: "query", format: "json", formatversion: "2",
-          origin: "*", redirects: "1", titles: title, prop: "pageimages|extracts|pageprops",
-          piprop: "thumbnail|name", pithumbsize: "640", pilicense: "free", explaintext: "1"});
-        const response = await fetch(`https://en.wikipedia.org/w/api.php?${query}`, {signal: requestController.signal});
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = await response.json();
-        page = data.query?.pages?.[0];
-        if (!page || page.missing || page.pageprops?.disambiguation !== undefined || !page.extract) {
-          throw new Error("No matching article");
-        }
-        cache.set(title, page);
+        page = await articleFor(title, language, requestController.signal);
+        cache.set(key, page);
         if (cache.size > 64) cache.delete(cache.keys().next().value);
       }
       if (current !== title || controller !== requestController) return;
       heading.textContent = page.title;
       content.textContent = page.extract;
-      source.href = `https://en.wikipedia.org/wiki/${encodeURIComponent(page.title.replaceAll(" ", "_"))}`;
-      caption.textContent = `${page.title} · Wikipedia`;
+      const articleTag = page.language === "zh" ? "zh-Hans" : page.language;
+      heading.setAttribute("lang", articleTag);
+      content.setAttribute("lang", articleTag);
+      heading.setAttribute("dir", "auto");
+      content.setAttribute("dir", "auto");
+      const articleBase = page.language === "zh" ? "zh.wikipedia.org/zh-hans" : `${page.language}.wikipedia.org/wiki`;
+      source.href = `https://${articleBase}/${encodeURIComponent(page.title.replaceAll(" ", "_"))}`;
+      const languageFallback = page.language !== language;
+      source.textContent = languageFallback ? uiText("Wikipedia contributors · English article and attribution")
+        : uiText("Wikipedia contributors · Original article and attribution");
+      const captionTitle = languageFallback ? uiText("{title} (English article)", {title: page.title}) : page.title;
+      caption.textContent = uiText("{title} · Wikipedia", {title: captionTitle});
       button.disabled = false;
-      button.setAttribute("aria-label", `Read Wikipedia: ${page.title}`);
+      button.setAttribute("aria-label", uiText("Read Wikipedia: {title}", {title: page.title}));
       // Wikipedia serves images through both its upload and thumbnail hosts.
       if (["https://upload.wikimedia.org/", "https://thumb.wikimedia.org/"]
           .some(prefix => page.thumbnail?.source?.startsWith(prefix))) {
@@ -202,19 +235,19 @@ globalThis.animalWikipedia = (() => {
         picture.onerror = () => {
           picture.hidden = true;
           refreshPointer();
-          caption.textContent = `${page.title} · Image unavailable · Read Wikipedia`;
+          caption.textContent = uiText("{value1} · Image unavailable · Read Wikipedia", {value1: captionTitle});
         };
-        credit.href = `https://en.wikipedia.org/wiki/${encodeURIComponent(`File:${page.pageimage}`)}`;
+        credit.href = `https://${page.language}.wikipedia.org/wiki/${encodeURIComponent(`File:${page.pageimage}`)}`;
         credit.hidden = !page.pageimage;
         if (picture.decode) await picture.decode().catch(() => {});
       } else {
-        caption.textContent = `${page.title} · No Wikipedia image · Read article`;
+        caption.textContent = uiText("{value1} · No Wikipedia image · Read article", {value1: captionTitle});
       }
     } catch (error) {
       if (current === title && controller === requestController) {
-        caption.textContent = `${title} · Wikipedia unavailable. Click to retry.`;
+        caption.textContent = uiText("{value1} · Wikipedia unavailable. Click to retry.", {value1: title});
         button.disabled = true;
-        credit.textContent = "Retry Wikipedia";
+        credit.textContent = uiText("Retry Wikipedia");
         credit.href = "#animalWikipedia";
         credit.hidden = false;
         credit.onclick = () => { current = ""; update(event); return false; };

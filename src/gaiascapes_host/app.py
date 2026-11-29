@@ -10,8 +10,9 @@ import asyncio
 from contextlib import asynccontextmanager
 import json
 from pathlib import Path
+import subprocess
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -33,10 +34,12 @@ from .config import (
     resolve_data_dir,
 )
 from .announcements import (
-    ANNOUNCEMENT_VARIANTS, ANNOUNCEMENT_VOICES, AnnouncementRenderer,
-    announcement_install_message, espeak_executable, recording_announcement,
+    ANNOUNCEMENT_VARIANTS, ANNOUNCEMENT_VOICES, FORECAST_KINDS, INTERFACE_VOICE, AnnouncementRenderer,
+    announcement_install_message, espeak_executable, forecast_announcement, interface_voice, localized_recording_announcement,
+    native_announcement_backend, recording_announcement,
 )
-from .macos_say import say_quark_paths
+from .localization import resolve_display_locale
+from .macos_say import available_native_dialects
 from .audio_stream import AUDIO_TIMEOUT, RendererAudioRelay
 from .mammals import MAMMAL_KINDS, MAMMAL_LABELS
 from .sanctsound import MARINE_KINDS, available_locations
@@ -175,7 +178,10 @@ def create_app(
     async def index(request: Request):
         """Render the map with the installation's current settings."""
         template = TEMPLATES.get_template("index.html")
-        return template.render(
+        locale = resolve_display_locale(config.language_mode, request.headers.get("accept-language", ""))
+        html = template.render(
+            locale=locale,
+            tr=locale.translate,
             request=request,
             version=_version(),
             display_settings={name: getattr(config, name) for name in DISPLAY_CHOICES},
@@ -193,7 +199,7 @@ def create_app(
             announcement_variant=config.announcement_variant,
             announcement_variants=ANNOUNCEMENT_VARIANTS,
             announcement_volume=config.announcement_volume,
-            announcement_voices=ANNOUNCEMENT_VOICES,
+            announcement_voices={INTERFACE_VOICE: "Use system setting", **ANNOUNCEMENT_VOICES},
             instrument_slots=config.instrument_slots(),
             instrument_volumes=config.volume_slots(),
             lightning_sample_rate=config.lightning_sample_rate,
@@ -227,11 +233,27 @@ def create_app(
                 "ocean_swell": default_forecast_locations(SURF_LOCATIONS),
             },
         )
+        return HTMLResponse(html, headers={"Content-Language": locale.tag, "Vary": "Accept-Language"})
 
     @app.get("/healthz")
     async def healthz():
         """Report process health and the running application version."""
         return {"status": "ok", "version": _version()}
+
+    @app.get("/api/settings/macos-say-dialects")
+    def macos_say_dialects(request: Request, response: Response):
+        """Report installed Apple voice matches for the viewing locale and each variant."""
+        try:
+            matches = available_native_dialects(tuple(ANNOUNCEMENT_VARIANTS))
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise HTTPException(status_code=503, detail="Could not check installed macOS say voices.") from exc
+        locale = resolve_display_locale(config.language_mode, request.headers.get("accept-language", ""))
+        viewing_voice = interface_voice(locale.language, locale.region)
+        for dialects in matches.values():
+            if viewing_voice in dialects:
+                dialects.append(INTERFACE_VOICE)
+        response.headers["Cache-Control"] = "no-store"
+        return matches
 
     @app.get("/api/settings/recording-counts")
     def recording_counts():
@@ -364,28 +386,56 @@ def create_app(
         return await service.emitted_cues(after=after)
 
     @app.get("/api/announcements/{sequence}")
-    async def announcement_audio(sequence: int):
-        """Speak a retained recording cue using the installation's saved settings."""
+    async def announcement_audio(sequence: int, request: Request,
+                                 listener: str | None = Query(None, min_length=1, max_length=80)):
+        """Speak a retained background cue in the saved or viewing language."""
         if not config.announcements_enabled:
-            raise HTTPException(status_code=409, detail="Recorded sound announcements are disabled")
-        event = service.recording_announcement_event(sequence)
+            raise HTTPException(status_code=409, detail="Background announcements are disabled")
+        event = service.background_announcement_event(sequence, listener)
         if event is None:
-            raise HTTPException(status_code=404, detail="Recording cue is no longer available")
-        text = recording_announcement(event)
-        if not text:
-            raise HTTPException(status_code=422, detail="No species name is available for this recording")
+            raise HTTPException(status_code=404, detail="Background cue is no longer available")
         async with announcement_lock:
             if not config.announcements_enabled:
-                raise HTTPException(status_code=409, detail="Recorded sound announcements are disabled")
+                raise HTTPException(status_code=409, detail="Background announcements are disabled")
+            voice = config.announcement_voice
+            original_names = False
+            regional_voice_fallback = False
+            use_system = voice == INTERFACE_VOICE
+            if use_system:
+                locale = resolve_display_locale(config.language_mode, request.headers.get("accept-language", ""))
+                voice = interface_voice(locale.language, locale.region)
+                regional_voice_fallback = locale.language in {"jv", "su"}
+            if event["kind"] in FORECAST_KINDS:
+                if not use_system:
+                    language = "zh" if voice == "cmn" else voice.split("-")[0]
+                    locale = resolve_display_locale("system", language)
+                text = forecast_announcement(event, locale, config.units)
+                if not text:
+                    return Response(status_code=204, headers={"Cache-Control": "no-store"})
+            elif use_system:
+                text, original_names = localized_recording_announcement(event, locale.language)
+            else:
+                text = recording_announcement(event)
+            if not text:
+                raise HTTPException(status_code=422, detail="No species name is available for this recording")
+            headers = {"Cache-Control": "no-store",
+                       "X-Announcement-Original-Names": "true" if original_names else "false"}
+            if regional_voice_fallback:
+                headers["X-Announcement-Voice-Fallback"] = voice
             try:
                 clip = await asyncio.to_thread(
-                    announcements.render, text, config.announcement_voice, config.announcement_variant, config.announcement_synthesizer,
+                    announcements.render, text, voice, config.announcement_variant, config.announcement_synthesizer,
                 )
             except (ValueError, RuntimeError) as exc:
-                raise HTTPException(status_code=503, detail=str(exc)) from exc
-            headers = {"Cache-Control": "no-store", "X-Announcement-Engine": announcements.last_backend,
-                       "X-Announcement-Fallback": announcements.last_fallback}
+                raise HTTPException(status_code=503, detail=str(exc), headers=headers) from exc
+            headers.update({"X-Announcement-Engine": announcements.last_backend,
+                            "X-Announcement-Fallback": announcements.last_fallback})
         return Response(clip, media_type="audio/wav", headers=headers)
+
+    @app.post("/api/announcements/{sequence}/finished", status_code=204)
+    async def finish_forecast_announcement(sequence: int, listener: str = Query(min_length=1, max_length=80)):
+        """Acknowledge a listener that finished or cancelled forecast speech."""
+        service.finish_forecast_announcement(sequence, listener)
 
     @app.post("/api/recordings/advance")
     async def advance_recording(request: Request):
@@ -541,7 +591,7 @@ def create_app(
                 if body.get(name):
                     changes[name] = body[name]
             if changes["announcements_enabled"] and not (espeak_executable() or
-                    (changes["announcement_synthesizer"] != "espeak-ng" and say_quark_paths())):
+                    native_announcement_backend(changes["announcement_synthesizer"])):
                 raise RuntimeError(announcement_install_message(changes["announcement_synthesizer"]))
             await service.update_settings(changes, config_path)
         except (TypeError, ValueError) as exc:

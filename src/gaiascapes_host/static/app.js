@@ -15,6 +15,7 @@ const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const MARINE_BACKGROUNDS = ["whale_song", "dolphin_calls"];
 const MAMMAL_BACKGROUNDS = {bear_calls: "Bears", feline_calls: "Feline Calls", canine_calls: "Canine Calls", elephant_calls: "Elephants", primate_calls: "Primates"};
 const RECORDED_BACKGROUNDS = ["birdsong", "frog_calls", ...MARINE_BACKGROUNDS, ...Object.keys(MAMMAL_BACKGROUNDS)];
+const FORECAST_BACKGROUNDS = ["ocean_swell", "storm_potential"];
 let deviceListening = false;
 let deviceMuted = false;
 let listeningAttempt = 0;
@@ -63,8 +64,8 @@ function updateRecordingCountdown() {
     const remaining = Math.max(0, Math.ceil(audio.duration - audio.currentTime));
     const time = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`;
     countdown.textContent = `−${time}`;
-    countdown.setAttribute("aria-label", `${time} remaining`);
-    countdown.title = `${time} remaining`;
+    countdown.setAttribute("aria-label", uiText("{time} remaining", {time: time}));
+    countdown.title = uiText("{time} remaining", {time: time});
   });
 }
 
@@ -88,7 +89,7 @@ function recoverRecording(sequence, generation, reason) {
   if (!localRecordingPlayback || !sequence || generation !== recordingPlaybackGeneration) return;
   advanceRecording(sequence, reason).catch(error => {
     if (generation !== recordingPlaybackGeneration) return;
-    message(`Unable to advance recording: ${error.message}; retrying.`, true);
+    message(uiText("Unable to advance recording: {value1}; retrying.", {value1: error.message}), true);
     setTimeout(() => recoverRecording(sequence, generation, reason), 1000);
   });
 }
@@ -175,7 +176,7 @@ async function playRecordingCue(cue) {
   const onAbort = () => rejectLoad(controller.signal.reason);
   controller.signal.addEventListener("abort", onAbort, {once: true});
   const loadTimeout = setTimeout(() => {
-    controller.abort(new Error("Recording loading timed out"));
+    controller.abort(new Error(uiText("Recording loading timed out")));
   }, 30000);
   try {
     await Promise.race([cancelled, (async () => {
@@ -221,8 +222,8 @@ async function playRecordingCue(cue) {
     }
     console.warn("Unable to play normalized recording", error);
     const recovery = next.rotationSequence && localRecordingPlayback
-      ? "Advancing to the next recording." : "Select Start or Preview to retry.";
-    message(`Unable to play recording: ${error.message}. ${recovery}`, true);
+      ? uiText("Advancing to the next recording.") : uiText("Select Start or Preview to retry.");
+    message(uiText("Unable to play recording: {value1}. {value2}", {value1: error.message, value2: recovery}), true);
     recoverRecording(next.rotationSequence, generation, error.recordingFailure || "load_failed");
     return;
   } finally {
@@ -276,7 +277,7 @@ async function playRecordingCue(cue) {
       if (reason) {
         releaseRecordingPlayer(next);
         if (recordingAudio === next) recordingAudio = null;
-        message(`Recording ${reason}; advancing to the next recording.`, true);
+        message(uiText("Recording {value1}; advancing to the next recording.", {value1: reason}), true);
       }
       recoverRecording(cue.sequence, generation, reason);
     };
@@ -488,7 +489,7 @@ function renderMapGrid() {
     if (latitude !== 0) {
       const position = projectMapOffset(-180, latitude);
       const label = createSvgElement("text", {x: position.x - 8, y: position.y + 4, class: "map-coordinate-label", "text-anchor": "end"});
-      label.textContent = `${Math.abs(latitude)}°${latitude > 0 ? "N" : "S"}`;
+      label.textContent = formatDegrees(latitude, 0, "N", "S");
       labels.append(label);
     }
   }
@@ -500,14 +501,14 @@ function renderMapGrid() {
     if (longitude % 60 === 0) {
       const position = projectMapOffset(longitude, -90);
       const label = createSvgElement("text", {x: position.x, y: position.y + 24, class: "map-coordinate-label", "text-anchor": "middle"});
-      label.textContent = geographicLongitude === 0 ? "0°" : `${Math.abs(geographicLongitude)}°${geographicLongitude > 0 ? "E" : "W"}`;
+      label.textContent = geographicLongitude === 0 ? "0°" : formatDegrees(geographicLongitude, 0, "E", "W");
       labels.append(label);
     }
   }
 }
 
 function mapMarkerTitle(event) {
-  const place = displayPlace(event.traits?.place || event.kind);
+  const place = event.traits?.place ? displayPlace(event.traits.place) : eventKindLabel(event.kind);
   const magnitude = Number(event.traits?.magnitude);
   const magnitudeText = event.kind === "earthquake" && Number.isFinite(magnitude)
     ? ` · M${magnitude.toFixed(1)}`
@@ -534,7 +535,7 @@ function updateMapBackgroundLocation(location, color = EVENT_PALETTES.ocean_swel
   ring.style.color = color;
   const core = createSvgElement("circle", {cx: position.x, cy: position.y, r: 4, class: "map-background-core", fill: color});
   const title = createSvgElement("title");
-  title.textContent = `${location.name || "Background sound"} · ${Number(location.latitude).toFixed(2)}, ${Number(location.longitude).toFixed(2)}`;
+  title.textContent = `${displayPlace(location.name) || uiText("Background sound")} · ${Number(location.latitude).toFixed(2)}, ${Number(location.longitude).toFixed(2)}`;
   setMapMarkerLocation(core, location, title.textContent);
   ring.append(title);
   layer.append(ring, core);
@@ -547,7 +548,7 @@ function updateMapSystemLocation(location) {
       && Number.isFinite(Number(location.latitude)) && Number.isFinite(Number(location.longitude));
     coordinates.hidden = !valid;
     coordinates.textContent = valid
-      ? `My location ${Number(location.latitude).toFixed(4)}, ${Number(location.longitude).toFixed(4)}`
+      ? uiText("My location {latitude}, {longitude}", {latitude: Number(location.latitude).toFixed(4), longitude: Number(location.longitude).toFixed(4)})
       : "";
   }
   const layer = byId("mapSystemLocationLayer");
@@ -559,7 +560,7 @@ function updateMapSystemLocation(location) {
   const position = projectCoordinates(longitude, latitude);
   const group = createSvgElement("g", {class: "map-system-location"});
   const title = createSvgElement("title");
-  title.textContent = `Approximate system location: ${location.name || `${latitude.toFixed(2)}, ${longitude.toFixed(2)}`}`;
+  title.textContent = uiText("Approximate system location: {location}", {location: displayPlace(location.name) || `${latitude.toFixed(2)}, ${longitude.toFixed(2)}`});
   const marker = createSvgElement("circle", {
     cx: position.x,
     cy: position.y,
@@ -645,7 +646,7 @@ async function request(path, options = {}) {
   const abort = () => controller.abort(externalSignal.reason);
   if (externalSignal?.aborted) abort();
   else externalSignal?.addEventListener("abort", abort, {once: true});
-  const timeout = setTimeout(() => controller.abort(new Error("Request timed out; please retry.")),
+  const timeout = setTimeout(() => controller.abort(new Error(uiText("Request timed out; please retry."))),
     path.startsWith("/api/cues") ? 35000 : 20000);
   try {
     const response = await fetch(path, {
@@ -656,10 +657,10 @@ async function request(path, options = {}) {
       payload = await response.json();
     } catch {
       throw new Error(response.ok
-        ? "The server returned an invalid response. Please try again."
-        : `The server could not complete the request (HTTP ${response.status}). Please try again.`);
+        ? uiText("The server returned an invalid response. Please try again.")
+        : uiText("The server could not complete the request (HTTP {value1}). Please try again.", {value1: response.status}));
     }
-    if (!response.ok) throw new Error(payload.detail || `Request failed (${response.status})`);
+    if (!response.ok) throw new Error(typeof payload.detail === "string" ? uiText(payload.detail) : uiText("Request failed ({status})", {status: response.status}));
     return payload;
   } finally {
     clearTimeout(timeout);
@@ -669,8 +670,8 @@ async function request(path, options = {}) {
 
 function when(timestamp) {
   return timestamp
-    ? new Date(timestamp * 1000).toLocaleString().replace(/,\s*/, " ")
-    : "Not yet";
+    ? new Date(timestamp * 1000).toLocaleString(uiRegion).replace(/,\s*/, " ")
+    : uiText("Not yet");
 }
 
 function usesImperialUnits() {
@@ -678,7 +679,11 @@ function usesImperialUnits() {
 }
 
 function displayPlace(place) {
-  const text = String(place || "");
+  const original = String(place || "");
+  const [name, ...details] = original.split(" · ");
+  const key = name.toLowerCase();
+  const localName = Object.hasOwn(uiLocale.places || {}, key) ? uiLocale.places[key] : name;
+  const text = [localName, ...details].join(" · ");
   if (!usesImperialUnits()) return text;
   return text.replace(/(\d+(?:\.\d+)?)\s*km\b/gi, (_match, distance) => {
     const miles = Number(distance) * 0.621371;
@@ -705,7 +710,7 @@ function syncRecoveryToasts(health = {}) {
     }
     const previousTransition = observedRecoveryTransitions.get(source.source);
     if (previousTransition === source.transition) {
-      existing?.querySelector("span")?.replaceChildren(source.message);
+      existing?.querySelector("span")?.replaceChildren(uiText(source.message));
       return;
     }
     observedRecoveryTransitions.set(source.source, source.transition);
@@ -714,15 +719,15 @@ function syncRecoveryToasts(health = {}) {
     toast.type = "button";
     toast.className = `recovery-toast recovery-toast--${source.severity}`;
     toast.dataset.recoverySource = source.source;
-    toast.setAttribute("aria-label", `${source.message} Click to dismiss.`);
+    toast.setAttribute("aria-label", uiText("{message} Click to dismiss.", {message: uiText(source.message)}));
     const title = document.createElement("strong");
     title.textContent = source.state === "online"
-      ? "Recovered"
-      : source.state.charAt(0).toUpperCase() + source.state.slice(1);
+      ? uiText("Recovered")
+      : uiText(source.state.charAt(0).toUpperCase() + source.state.slice(1));
     const detail = document.createElement("span");
-    detail.textContent = source.message;
+    detail.textContent = uiText(source.message);
     const dismiss = document.createElement("small");
-    dismiss.textContent = "Click to dismiss";
+    dismiss.textContent = uiText("Click to dismiss");
     toast.append(title, detail, dismiss);
     const timer = setTimeout(() => toast.remove(), 5000);
     toast.addEventListener("click", () => {
@@ -742,7 +747,7 @@ function updateStatusField(field, text, title = null) {
 
 function updateSoundLocation(location) {
   const locationText = location
-    ? (location.name || `${Number(location.latitude).toFixed(2)}, ${Number(location.longitude).toFixed(2)}`)
+    ? (displayPlace(location.name) || `${Number(location.latitude).toFixed(2)}, ${Number(location.longitude).toFixed(2)}`)
     : "—";
   updateStatusField(
     "background-location", locationText, locationText === "—" ? "" : locationText
@@ -776,10 +781,10 @@ function stormMeasurements(traits) {
 }
 
 function stormCapeSeverity(capeJkg) {
-  if (capeJkg >= 2500) return {label: "Strong", className: "storm-cape--strong"};
-  if (capeJkg >= 1000) return {label: "Substantial", className: "storm-cape--substantial"};
-  if (capeJkg >= 500) return {label: "Modest", className: "storm-cape--modest"};
-  return {label: "Weak", className: "storm-cape--weak"};
+  if (capeJkg >= 2500) return {label: uiText("Strong"), className: "storm-cape--strong"};
+  if (capeJkg >= 1000) return {label: uiText("Substantial"), className: "storm-cape--substantial"};
+  if (capeJkg >= 500) return {label: uiText("Modest"), className: "storm-cape--modest"};
+  return {label: uiText("Weak"), className: "storm-cape--weak"};
 }
 
 function oceanSwellMeasurements(traits) {
@@ -795,32 +800,32 @@ function oceanSwellMeasurements(traits) {
 }
 
 function oceanSwellSeverity(heightMeters) {
-  if (heightMeters >= 4.6) return {label: "Extreme", className: "swell-height--extreme"};
-  if (heightMeters >= 3.0) return {label: "Very Large", className: "swell-height--very-large"};
-  if (heightMeters >= 1.8) return {label: "Large", className: "swell-height--large"};
-  if (heightMeters >= 0.9) return {label: "Moderate", className: "swell-height--moderate"};
-  if (heightMeters >= 0.3) return {label: "Small", className: "swell-height--small"};
-  return {label: "Minimal", className: "swell-height--minimal"};
+  if (heightMeters >= 4.6) return {label: uiText("Extreme"), className: "swell-height--extreme"};
+  if (heightMeters >= 3.0) return {label: uiText("Very Large"), className: "swell-height--very-large"};
+  if (heightMeters >= 1.8) return {label: uiText("Large"), className: "swell-height--large"};
+  if (heightMeters >= 0.9) return {label: uiText("Moderate"), className: "swell-height--moderate"};
+  if (heightMeters >= 0.3) return {label: uiText("Small"), className: "swell-height--small"};
+  return {label: uiText("Minimal"), className: "swell-height--minimal"};
 }
 
 function backgroundCharacteristics(event) {
-  if (!event) return "Awaiting background";
+  if (!event) return uiText("Awaiting background");
   const traits = event.traits || {};
   if (RECORDED_BACKGROUNDS.includes(event.kind)) {
-    return `${traits.title || "Animal recording"} · ${traits.creator || "Unknown contributor"}`;
+    return `${traits.title || uiText("Animal recording")} · ${traits.creator || uiText("Unknown contributor")}`;
   }
   if (event.kind === "ocean_swell") {
     const measurements = oceanSwellMeasurements(traits);
     const severity = oceanSwellSeverity(measurements.heightMeters);
-    return `${severity.label} · Swell ${measurements.height.toFixed(1)} ${measurements.heightUnit} · Period ${measurements.period.toFixed(1)} s · Direction ${measurements.direction.toFixed(0)}°`;
+    return uiText("{value1} · Swell {value2} {value3} · Period {value4} s · Direction {value5}°", {value1: severity.label, value2: measurements.height.toFixed(1), value3: measurements.heightUnit, value4: measurements.period.toFixed(1), value5: measurements.direction.toFixed(0)});
   }
   if (event.kind === "storm_potential") {
     const measurements = stormMeasurements(traits);
     const severity = stormCapeSeverity(Number(traits.cape_jkg ?? 0));
-    const cape = measurements.cape.toLocaleString(undefined, {maximumFractionDigits: 0});
-    return `${severity.label} · CAPE ${cape} ${measurements.capeUnit} · Wind gusts ${measurements.gust.toFixed(0)} ${measurements.gustUnit}`;
+    const cape = measurements.cape.toLocaleString(uiRegion, {maximumFractionDigits: 0});
+    return uiText("{value1} · CAPE {value2} {value3} · Wind gusts {value4} {value5}", {value1: severity.label, value2: cape, value3: measurements.capeUnit, value4: measurements.gust.toFixed(0), value5: measurements.gustUnit});
   }
-  return "Awaiting forecast";
+  return uiText("Awaiting forecast");
 }
 
 function updateBackgroundCharacteristics(event, fallbackText = null) {
@@ -841,10 +846,10 @@ function updateBackgroundCharacteristics(event, fallbackText = null) {
       const severity = oceanSwellSeverity(measurements.heightMeters);
       const heightPill = document.createElement("span");
       heightPill.classList.add("swell-height-pill", severity.className);
-      heightPill.textContent = `${severity.label} · Swell ${measurements.height.toFixed(1)} ${measurements.heightUnit}`;
+      heightPill.textContent = uiText("{value1} · Swell {value2} {value3}", {value1: severity.label, value2: measurements.height.toFixed(1), value3: measurements.heightUnit});
       const details = document.createElement("span");
       details.className = "forecast-characteristics-details";
-      details.textContent = `Period ${measurements.period.toFixed(1)} s · Direction ${measurements.direction.toFixed(0)}°`;
+      details.textContent = uiText("Period {value1} s · Direction {value2}°", {value1: measurements.period.toFixed(1), value2: measurements.direction.toFixed(0)});
       element.classList.add("forecast-characteristics");
       element.append(heightPill, details);
       element.setAttribute("aria-label", backgroundCharacteristics(event));
@@ -854,13 +859,13 @@ function updateBackgroundCharacteristics(event, fallbackText = null) {
       const traits = event.traits || {};
       const measurements = stormMeasurements(traits);
       const severity = stormCapeSeverity(Number(traits.cape_jkg ?? 0));
-      const cape = measurements.cape.toLocaleString(undefined, {maximumFractionDigits: 0});
+      const cape = measurements.cape.toLocaleString(uiRegion, {maximumFractionDigits: 0});
       const capePill = document.createElement("span");
       capePill.classList.add("storm-cape-pill", severity.className);
-      capePill.textContent = `${severity.label} · CAPE ${cape} ${measurements.capeUnit}`;
+      capePill.textContent = uiText("{value1} · CAPE {value2} {value3}", {value1: severity.label, value2: cape, value3: measurements.capeUnit});
       const details = document.createElement("span");
       details.className = "forecast-characteristics-details";
-      details.textContent = `Wind gusts ${measurements.gust.toFixed(0)} ${measurements.gustUnit}`;
+      details.textContent = uiText("Wind gusts {value1} {value2}", {value1: measurements.gust.toFixed(0), value2: measurements.gustUnit});
       element.classList.add("forecast-characteristics");
       element.append(capePill, details);
       element.setAttribute("aria-label", backgroundCharacteristics(event));
@@ -876,7 +881,7 @@ function updateBackgroundCharacteristics(event, fallbackText = null) {
         source.target = "_blank";
         source.rel = "noopener noreferrer";
       }
-      source.textContent = traits.title || "Animal recording";
+      source.textContent = traits.title || uiText("Animal recording");
       const description = document.createElement("span");
       description.className = "recording-description";
       const countdown = document.createElement("span");
@@ -886,7 +891,7 @@ function updateBackgroundCharacteristics(event, fallbackText = null) {
       description.append(source, countdown);
       const credit = document.createElement("span");
       credit.className = "forecast-characteristics-details recording-attribution";
-      const creator = traits.creator || "Unknown contributor";
+      const creator = traits.creator || uiText("Unknown contributor");
       credit.textContent = event.provider === "noaa_sanctsound"
         ? creator.replace(/ · NOAA\/Navy SanctSound$/, "") : creator;
       const provenance = document.createElement("span");
@@ -898,9 +903,9 @@ function updateBackgroundCharacteristics(event, fallbackText = null) {
         figshare: "Figshare",
         zenodo: "Zenodo",
         freesound: "Freesound",
-        local_recording: "Local recording",
-      }[event.provider] || event.provider || "Unknown source";
-      provenance.textContent = `${sourceName} · ${traits.license || "License unavailable"}`;
+        local_recording: uiText("Local recording"),
+      }[event.provider] || event.provider || uiText("Unknown source");
+      provenance.textContent = `${sourceName} · ${traits.license || uiText("License unavailable")}`;
       element.classList.add("forecast-characteristics");
       recordingDescription.append(description);
       recordingDescription.hidden = false;
@@ -924,7 +929,7 @@ let latestBirdsongDownload = null;
 
 function birdsongDownloadMessage(progress) {
   if (progress?.state === "downloading") {
-    return `Downloading birdsong ${progress.current}/${progress.total}: ${progress.title}`;
+    return uiText("Downloading birdsong {value1}/{value2}: {value3}", {value1: progress.current, value2: progress.total, value3: progress.title});
   }
   return progress?.state === "error" ? progress.error : "";
 }
@@ -941,14 +946,14 @@ function updateBackgroundStatus(event, recordingStatuses = {}, downloadProgress 
   }
   if (selection === "none") {
     updateSoundLocation(null);
-    updateBackgroundCharacteristics(null, "No background selected");
+    updateBackgroundCharacteristics(null, uiText("No background selected"));
     return;
   }
   const recordingStatus = recordingStatuses[selection];
   if (recordingStatus?.error || recordingStatus?.state === "loading") {
     updateSoundLocation(null);
-    updateBackgroundCharacteristics(null, recordingStatus.error
-      || `Looking for ${instrumentLabel(selection)} recordings…`);
+    updateBackgroundCharacteristics(null, uiText(recordingStatus.error || "")
+      || uiText("Looking for {value1} recordings…", {value1: instrumentLabel(selection)}));
     return;
   }
   const activeEvent = event?.kind === selection ? event : null;
@@ -973,7 +978,7 @@ function eventKindLabel(kind) {
     dolphin_calls: "Dolphin Calls",
     ...MAMMAL_BACKGROUNDS,
   };
-  return labels[kind] || instrumentLabel(kind);
+  return labels[kind] ? uiText(labels[kind]) : instrumentLabel(kind);
 }
 
 function eventStatusText(event) {
@@ -987,28 +992,28 @@ function eventStatusText(event) {
 
 function lightningSourceLabel(event, compact = false) {
   if (event?.provider === "eumetsat_mtg_li") {
-    return compact ? "MTG-LI · 12m delay" : "EUMETSAT MTG-LI · 12-minute delayed playback";
+    return compact ? uiText("MTG-LI · 12m delay") : uiText("EUMETSAT MTG-LI · 12-minute delayed playback");
   }
   if (event?.provider === "noaa_glm") {
-    return compact ? "GOES GLM · live" : "NOAA GOES GLM · near-live";
+    return compact ? uiText("GOES GLM · live") : uiText("NOAA GOES GLM · near-live");
   }
-  if (event?.provider === "kma_lightning") return "KMA · South Korea";
-  return "Observed lightning";
+  if (event?.provider === "kma_lightning") return uiText("KMA · South Korea");
+  return uiText("Observed lightning");
 }
 
 function lightningIntensity(event) {
   const strength = Math.max(0, Math.min(1, Number(event?.strength ?? 0)));
-  if (strength >= 0.75) return {label: "Intense", className: "lightning-intensity--intense"};
-  if (strength >= 0.5) return {label: "Strong", className: "lightning-intensity--strong"};
-  if (strength >= 0.25) return {label: "Moderate", className: "lightning-intensity--moderate"};
-  return {label: "Faint", className: "lightning-intensity--faint"};
+  if (strength >= 0.75) return {label: uiText("Intense"), className: "lightning-intensity--intense"};
+  if (strength >= 0.5) return {label: uiText("Strong"), className: "lightning-intensity--strong"};
+  if (strength >= 0.25) return {label: uiText("Moderate"), className: "lightning-intensity--moderate"};
+  return {label: uiText("Faint"), className: "lightning-intensity--faint"};
 }
 
 function formatLightningEnergy(energyJoules) {
   const energy = Math.max(0, Number(energyJoules) || 0);
   if (usesImperialUnits()) {
     const footPounds = energy * 0.737562;
-    return `${footPounds.toExponential(1)} ft·lbf`;
+    return uiText("{value1} ft·lbf", {value1: footPounds.toExponential(1)});
   }
   if (energy >= 1e-9) return `${(energy * 1e9).toFixed(2)} nJ`;
   if (energy >= 1e-12) return `${(energy * 1e12).toFixed(2)} pJ`;
@@ -1021,7 +1026,7 @@ function formatLightningSignal(event) {
   if (event?.provider === "eumetsat_mtg_li") {
     const radiance = Math.max(0, Number(traits.flash_radiance_mw_m2_sr) || 0);
     const value = radiance >= 1000 ? radiance.toExponential(1) : radiance.toFixed(1);
-    return `${value} mW·m⁻²·sr⁻¹`;
+    return uiText("{value1} mW·m⁻²·sr⁻¹", {value1: value});
   }
   if (event?.provider === "kma_lightning") return Number(traits.current_ka).toFixed(1) + " kA";
   return formatLightningEnergy(traits.flash_energy_j);
@@ -1054,14 +1059,14 @@ function renderLastEventStatus(event) {
   updateStatusField("last-event-type", text, text === "—" ? "" : text);
   const locationAndTime = event
     ? `${Number(event.latitude).toFixed(2)}, ${Number(event.longitude).toFixed(2)} @ ${when(event.timestamp)}`
-    : "Not yet";
+    : uiText("Not yet");
   document.querySelectorAll('[data-status-field="last-event-time"]').forEach((element) => {
     element.replaceChildren();
     element.classList.remove("lightning-characteristics");
     element.removeAttribute("aria-label");
     if (event?.kind !== "lightning_flash") {
       element.textContent = locationAndTime;
-      element.title = locationAndTime === "Not yet" ? "" : locationAndTime;
+      element.title = !event ? "" : locationAndTime;
       return;
     }
     const traits = event.traits || {};
@@ -1075,7 +1080,7 @@ function renderLastEventStatus(event) {
     observation.textContent = locationAndTime;
     element.classList.add("lightning-characteristics");
     element.append(pill, observation);
-    element.setAttribute("aria-label", `${intensity.label} lightning, ${lightningSourceLabel(event)}, ${signal}, ${locationAndTime}`);
+    element.setAttribute("aria-label", uiText("{value1} lightning, {value2}, {value3}, {value4}", {value1: intensity.label, value2: lightningSourceLabel(event), value3: signal, value4: locationAndTime}));
     element.title = "";
   });
 }
@@ -1130,13 +1135,13 @@ function updateLastEventStatus(event) {
 }
 
 function earthquakeSeverity(magnitude) {
-  if (magnitude >= 8) return {label: "Great", className: "earthquake-magnitude--great"};
-  if (magnitude >= 7) return {label: "Major", className: "earthquake-magnitude--major"};
-  if (magnitude >= 6) return {label: "Strong", className: "earthquake-magnitude--strong"};
-  if (magnitude >= 5) return {label: "Moderate", className: "earthquake-magnitude--moderate"};
-  if (magnitude >= 4) return {label: "Light", className: "earthquake-magnitude--light"};
-  if (magnitude >= 2) return {label: "Minor", className: "earthquake-magnitude--minor"};
-  return {label: "Micro", className: "earthquake-magnitude--micro"};
+  if (magnitude >= 8) return {label: uiText("Great"), className: "earthquake-magnitude--great"};
+  if (magnitude >= 7) return {label: uiText("Major"), className: "earthquake-magnitude--major"};
+  if (magnitude >= 6) return {label: uiText("Strong"), className: "earthquake-magnitude--strong"};
+  if (magnitude >= 5) return {label: uiText("Moderate"), className: "earthquake-magnitude--moderate"};
+  if (magnitude >= 4) return {label: uiText("Light"), className: "earthquake-magnitude--light"};
+  if (magnitude >= 2) return {label: uiText("Minor"), className: "earthquake-magnitude--minor"};
+  return {label: uiText("Micro"), className: "earthquake-magnitude--micro"};
 }
 
 function updateLastEarthquakeStatus(event) {
@@ -1149,7 +1154,7 @@ function updateLastEarthquakeStatus(event) {
     element.classList.remove("earthquake-characteristics");
     element.removeAttribute("aria-label");
     if (!event) {
-      element.textContent = "Not yet";
+      element.textContent = uiText("Not yet");
       element.title = "";
       return;
     }
@@ -1163,20 +1168,20 @@ function updateLastEarthquakeStatus(event) {
     observation.textContent = `${Number(event.latitude).toFixed(2)}, ${Number(event.longitude).toFixed(2)} @ ${when(event.timestamp)}`;
     element.classList.add("earthquake-characteristics");
     element.append(pill, observation);
-    element.setAttribute("aria-label", `${severity.label} earthquake, magnitude ${magnitude.toFixed(1)}, ${observation.textContent}`);
+    element.setAttribute("aria-label", uiText("{value1} earthquake, magnitude {value2}, {value3}", {value1: severity.label, value2: magnitude.toFixed(1), value3: observation.textContent}));
     element.title = "";
   });
 }
 
 function backgroundSoundLabel(instrument) {
-  if (MAMMAL_BACKGROUNDS[instrument]) return MAMMAL_BACKGROUNDS[instrument];
-  if (instrument === "ocean_swell") return "Ocean Swells";
-  if (instrument === "storm_potential") return "Storm Outlook";
-  if (instrument === "birdsong") return "Birdsong Atlas";
-  if (instrument === "frog_calls") return "Frog Calls";
-  if (instrument === "whale_song") return "Whale Song";
-  if (instrument === "dolphin_calls") return "Dolphin Calls";
-  return "Background Sounds";
+  if (MAMMAL_BACKGROUNDS[instrument]) return uiText(MAMMAL_BACKGROUNDS[instrument]);
+  if (instrument === "ocean_swell") return uiText("Ocean Swells");
+  if (instrument === "storm_potential") return uiText("Storm Outlook");
+  if (instrument === "birdsong") return uiText("Birdsong Atlas");
+  if (instrument === "frog_calls") return uiText("Frog Calls");
+  if (instrument === "whale_song") return uiText("Whale Song");
+  if (instrument === "dolphin_calls") return uiText("Dolphin Calls");
+  return uiText("Background Sounds");
 }
 
 function updateBackgroundSoundsTitle(instrument) {
@@ -1211,7 +1216,7 @@ function eventColors(event, instrument = "") {
 
 function cueRole(cue) {
   if (cue.role) return cue.role;
-  return ["ocean_swell", "storm_potential", ...RECORDED_BACKGROUNDS].includes(cue.event?.kind) ? "background" : "event";
+  return [...FORECAST_BACKGROUNDS, ...RECORDED_BACKGROUNDS].includes(cue.event?.kind) ? "background" : "event";
 }
 
 function animateCapturedEvent(event, instrument = "", role = "event", cueDuration = 3.6, volume = 1, audio = null) {
@@ -1278,7 +1283,8 @@ async function updateStatus() {
       if (downloadStatus.textContent !== downloadMessage) downloadStatus.textContent = downloadMessage;
       downloadStatus.hidden = !downloadMessage;
     }
-    updateBackgroundStatus(status.cues.latest_background_event, status.sources?.recordings, downloadProgress);
+    const background = status.cues.forecast_announcement_event ?? status.cues.latest_background_event;
+    updateBackgroundStatus(background, status.sources?.recordings, downloadProgress);
     updateLastEventStatus(status.cues.latest_event);
     updateLastEarthquakeStatus(status.cues.latest_earthquake_event);
     syncRecoveryToasts({
@@ -1291,12 +1297,14 @@ async function updateStatus() {
     const selectedBackground = status.live.background_instrument ?? byId("backgroundInstrument")?.value;
     const selectedDisabled = status.sources?.[`${selectedBackground}_enabled`] === false;
     const replacingWithRecording = RECORDED_BACKGROUNDS.includes(selectedBackground) && !selectedDisabled;
-    if (recordingDisabled || selectedDisabled || ((!continuous || !status.live.running
-        || (selectedBackground !== recordingKind && !replacingWithRecording)) && !previewingRecording)) {
+    const playingForecast = !recordingKind && FORECAST_BACKGROUNDS.includes(selectedBackground);
+    const backgroundChanged = selectedBackground !== recordingKind && !replacingWithRecording && !playingForecast;
+    if (recordingDisabled || selectedDisabled ||
+        ((!continuous || !status.live.running || backgroundChanged) && !previewingRecording)) {
       stopRecordingPlayback();
     }
     const active = continuous && status.live.running;
-    byId("cueCount").textContent = `${status.live.played_count} cues`;
+    byId("cueCount").textContent = uiText("{count} cues", {count: status.live.played_count});
     globalThis.gaiascapesControls?.setPlaying(active);
     if (historyChanged) await updateEvents();
   } catch (error) {
@@ -1315,10 +1323,20 @@ async function updateEmittedCues() {
     const payload = await request(`/api/cues${query}`, {signal: controller.signal});
     if (controller.signal.aborted) return;
     const latestRecording = payload.cues.filter(cue => RECORDED_BACKGROUNDS.includes(cue.event?.kind)).at(-1);
+    const locationCue = payload.cues.filter((cue) => cueRole(cue) === "background").at(-1);
+    const forecast = payload.forecast_announcement;
+    if (forecast) updateBackgroundStatus(forecast.event);
     const now = Date.now() / 1000;
+    if ((latestRecording || forecast) && !deviceMuted && (deviceListening || localRecordingPlayback)) {
+      if (forecast && globalThis.recordingAnnouncements?.enabled()) {
+        if (recordingKind) stopRecordingPlayback(1);
+        globalThis.recordingAnnouncements.play(forecast, true);
+      } else if (latestRecording && (!locationCue || latestRecording === locationCue)
+          && latestRecording.sequence !== lastPlayedRecordingSequence) {
+        playRecordingCue(latestRecording);
+      }
+    }
     payload.cues.forEach((cue) => {
-      if (cue === latestRecording && cue.sequence !== lastPlayedRecordingSequence
-          && !deviceMuted && (deviceListening || localRecordingPlayback)) playRecordingCue(cue);
       // Webviews may deliver a backlog after being hidden. Old event pulses
       // should not appear together as if they were happening now.
       if (cue.emitted_at && now - cue.emitted_at > Math.max(3.6, Number(cue.duration) || 0)) return;
@@ -1326,8 +1344,7 @@ async function updateEmittedCues() {
         cue.event, cue.instrument, cueRole(cue), cue.duration, cue.volume ?? 1
       );
     });
-    const locationCue = payload.cues.filter((cue) => cueRole(cue) === "background").at(-1);
-    if (locationCue) updateBackgroundStatus(locationCue.event);
+    if (locationCue && !forecast) updateBackgroundStatus(locationCue.event);
     const eventCue = payload.cues.filter((cue) => cueRole(cue) === "event").at(-1);
     if (eventCue) updateLastEventStatus(eventCue.event);
     const earthquakeCue = payload.cues.filter((cue) => cue.event?.kind === "earthquake").at(-1);
@@ -1362,7 +1379,7 @@ async function recoverAfterWake() {
         deviceListening ? liveAudioPlayer.recover() : Promise.resolve(),
       ]);
       if (!deviceMuted) results.forEach(result => {
-        if (result.status === "rejected") message(`Unable to restore audio after wake: ${result.reason.message}`, true);
+        if (result.status === "rejected") message(uiText("Unable to restore audio after wake: {value1}", {value1: result.reason.message}), true);
       });
     }
   } finally {
@@ -1387,30 +1404,30 @@ async function updateEvents() {
       const detail = backgroundForecast
         ? `${instruments} · ${summary.detail}`
         : `${summary.detail} · ${instruments}`;
-      return `<div class="event"><span class="magnitude">${escapeHtml(summary.badge)}</span><div><strong>${escapeHtml(place)}</strong><small>${escapeHtml(detail)} · ${event.latitude.toFixed(2)}, ${event.longitude.toFixed(2)}</small></div><time>${when(event.timestamp)}</time></div>`;
-    }).join("") : '<p class="empty">No events in this history window.</p>';
+      return `<div class="event"><span class="magnitude">${escapeHtml(summary.badge)}</span><div><strong>${escapeHtml(place)}</strong><small>${escapeHtml(detail)} · ${event.latitude.toFixed(2)}, ${event.longitude.toFixed(2)}</small></div><time>${escapeHtml(when(event.timestamp))}</time></div>`;
+    }).join("") : `<p class="empty">${escapeHtml(uiText("No events in this history window."))}</p>`;
   } catch (error) {
     message(error.message, true);
   }
 }
 
 function instrumentLabel(instrument) {
-  if (MAMMAL_BACKGROUNDS[instrument]) return MAMMAL_BACKGROUNDS[instrument];
-  if (instrument === "tidal_bell") return "Tidal Tone";
-  if (instrument === "seismic_bells") return "Seismic Tone";
-  if (instrument === "lightning_glass") return "Lightning R2D2";
-  if (instrument === "natural_thunder") return "Thunder";
-  if (instrument === "test_tone") return "440 Hz Test Tone";
-  if (instrument === "ocean_swell") return "Ocean Swells";
-  if (instrument === "storm_potential") return "Storm Outlook";
-  if (instrument === "none") return "No instrument";
+  if (MAMMAL_BACKGROUNDS[instrument]) return uiText(MAMMAL_BACKGROUNDS[instrument]);
+  if (instrument === "tidal_bell") return uiText("Tidal Tone");
+  if (instrument === "seismic_bells") return uiText("Seismic Tone");
+  if (instrument === "lightning_glass") return uiText("Lightning R2D2");
+  if (instrument === "natural_thunder") return uiText("Thunder");
+  if (instrument === "test_tone") return uiText("440 Hz Test Tone");
+  if (instrument === "ocean_swell") return uiText("Ocean Swells");
+  if (instrument === "storm_potential") return uiText("Storm Outlook");
+  if (instrument === "none") return uiText("No instrument");
   return String(instrument || "Unassigned").replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 function eventSummary(event) {
   const traits = event.traits || {};
   if (RECORDED_BACKGROUNDS.includes(event.kind)) {
-    return {badge: "Recording", detail: traits.title || instrumentLabel(event.kind)};
+    return {badge: uiText("Recording"), detail: traits.title || instrumentLabel(event.kind)};
   }
   const imperial = byId("displayUnits")?.value === "imperial";
   if (event.kind === "ocean_swell") {
@@ -1418,35 +1435,35 @@ function eventSummary(event) {
     const height = imperial ? heightMeters * 3.28084 : heightMeters;
     const heightUnit = imperial ? "ft" : "m";
     const period = Number(traits.swell_period_s ?? 0);
-    return {badge: `${height.toFixed(1)}${heightUnit}`, detail: `${period.toFixed(1)}s modeled swell`};
+    return {badge: `${height.toFixed(1)}${heightUnit}`, detail: uiText("{value1}s modeled swell", {value1: period.toFixed(1)})};
   }
   if (event.kind === "tide_turn") {
-    const state = String(traits.tide_state || "tide").toUpperCase();
+    const state = uiText(String(traits.tide_state || "tide").toUpperCase());
     const levelMeters = Number(traits.sea_level_msl_m ?? 0);
     const level = imperial ? levelMeters * 3.28084 : levelMeters;
     const levelUnit = imperial ? "ft" : "m";
-    return {badge: state, detail: `${level.toFixed(2)}${levelUnit} modeled sea level`};
+    return {badge: state, detail: uiText("{value1}{value2} modeled sea level", {value1: level.toFixed(2), value2: levelUnit})};
   }
   if (event.kind === "storm_potential") {
     const measurements = stormMeasurements(traits);
-    const cape = measurements.cape.toLocaleString(undefined, {maximumFractionDigits: 0});
+    const cape = measurements.cape.toLocaleString(uiRegion, {maximumFractionDigits: 0});
     return {
       badge: "CAPE",
-      detail: `${cape} ${measurements.capeUnit} · ${measurements.showers.toFixed(2)} ${measurements.showersUnit} showers · ${measurements.gust.toFixed(0)} ${measurements.gustUnit} gusts`,
+      detail: uiText("{value1} {value2} · {value3} {value4} showers · {value5} {value6} gusts", {value1: cape, value2: measurements.capeUnit, value3: measurements.showers.toFixed(2), value4: measurements.showersUnit, value5: measurements.gust.toFixed(0), value6: measurements.gustUnit}),
     };
   }
   if (event.kind === "lightning_flash") {
     const measurements = lightningMeasurements(traits);
     const detail = measurements.area > 0
-      ? `${measurements.area.toFixed(1)} ${measurements.areaUnit} observed flash area`
-      : "observed lightning flash";
-    return {badge: "FLASH", detail};
+      ? uiText("{value1} {value2} observed flash area", {value1: measurements.area.toFixed(1), value2: measurements.areaUnit})
+      : uiText("observed lightning flash");
+    return {badge: uiText("FLASH"), detail};
   }
   return {
     badge: `M${Number(traits.magnitude || 0).toFixed(1)}`,
     detail: imperial
-      ? `${(Number(traits.depth_km || 0) * 0.621371).toFixed(1)} mi deep`
-      : `${Number(traits.depth_km || 0).toFixed(1)} km deep`,
+      ? uiText("{value1} mi deep", {value1: (Number(traits.depth_km || 0) * 0.621371).toFixed(1)})
+      : uiText("{value1} km deep", {value1: Number(traits.depth_km || 0).toFixed(1)}),
   };
 }
 
@@ -1464,9 +1481,9 @@ const liveAudioPlayer = new LiveAudioPlayer((state, detail) => {
     listenStatus.textContent = detail;
     listenStatus.classList.add("error");
   } else if (state === "reconnecting") {
-    listenStatus.textContent = `Recordings available; reconnecting host audio: ${detail}`;
+    listenStatus.textContent = uiText("Recordings available; reconnecting host audio: {value1}", {value1: detail});
   } else {
-    listenStatus.textContent = "Listening on this device";
+    listenStatus.textContent = uiText("Listening on this device");
   }
 });
 
@@ -1479,18 +1496,18 @@ function muteDevice() {
   activeRecordingAudio.forEach(audio => audio.setRecordingOutputGain?.(0));
   stopRecordingPlayback(1);
   lastPlayedRecordingSequence = null;
-  listenButton.textContent = "Listen on this device";
+  listenButton.textContent = uiText("Listen on this device");
   listenButton.setAttribute("aria-pressed", "false");
-  listenStatus.textContent = "Muted on this device";
+  listenStatus.textContent = uiText("Muted on this device");
 }
 
 async function listenOnDevice() {
   const attempt = ++listeningAttempt;
   deviceListening = true;
   deviceMuted = false;
-  listenButton.textContent = "Mute this device";
+  listenButton.textContent = uiText("Mute this device");
   listenButton.setAttribute("aria-pressed", "true");
-  listenStatus.textContent = "Connecting to host audio…";
+  listenStatus.textContent = uiText("Connecting to host audio…");
   listenStatus.classList.remove("error");
   try {
     // Treat explicit listening as media playback, including in iPhone Silent Mode.
@@ -1505,14 +1522,18 @@ async function listenOnDevice() {
         await liveAudioPlayer.start();
       } catch (error) {
         // Synthesized audio is optional; recordings use their own audio context.
-        listenStatus.textContent = `Recordings available; reconnecting host audio: ${error.message}`;
+        listenStatus.textContent = uiText("Recordings available; reconnecting host audio: {value1}", {value1: error.message});
       }
     } else {
-      listenStatus.textContent = "Listening to recordings; host synthesized audio is disabled.";
+      listenStatus.textContent = uiText("Listening to recordings; host synthesized audio is disabled.");
     }
     if (attempt !== listeningAttempt) return;
     const current = await request("/api/cues");
     if (attempt !== listeningAttempt) return;
+    if (current.forecast_announcement && globalThis.recordingAnnouncements?.enabled()) {
+      globalThis.recordingAnnouncements.play(current.forecast_announcement, true);
+      return;
+    }
     const cue = current.cues.filter(cue => RECORDED_BACKGROUNDS.includes(cue.event?.kind)).at(-1);
     if (cue && cue.sequence !== lastPlayedRecordingSequence) await playRecordingCue(cue);
   } catch (error) {
@@ -1548,13 +1569,14 @@ setInterval(() => {
 async function startPlayback(nextRecording = false) {
   try {
     if (!deviceMuted && (localRecordingPlayback || deviceListening)
-        && (nextRecording || RECORDED_BACKGROUNDS.includes(byId("backgroundInstrument")?.value))) {
+        && (nextRecording || RECORDED_BACKGROUNDS.includes(byId("backgroundInstrument")?.value)
+          || globalThis.recordingAnnouncements?.enabled())) {
       await recordingNormalizer.resume();
     }
     const endpoint = nextRecording ? "/api/recordings/next-image?play=true" : "/api/live/start";
     if (nextRecording) stopRecordingPlayback();
     await request(endpoint, {method: "POST", body: "{}"});
-    message(nextRecording ? "Playing next recording." : "Continuous environmental sound is running with the selected global background.");
+    message(nextRecording ? uiText("Playing next recording.") : uiText("Continuous environmental sound is running with the selected global background."));
     await updateStatus();
     return true;
   } catch (error) {
@@ -1568,7 +1590,7 @@ async function stopPlayback() {
   try {
     await request("/api/live/stop", {method: "POST", body: "{}"});
     stopRecordingPlayback(1);
-    message("Continuous environmental sound paused.");
+    message(uiText("Continuous environmental sound paused."));
     await updateStatus();
     return true;
   } catch (error) {
@@ -1587,7 +1609,7 @@ if (worldMap) {
     svg: createSvgElement,
   });
   const formatCoordinates = ({latitude, longitude}) =>
-    `${Math.abs(latitude).toFixed(2)}°${latitude >= 0 ? "N" : "S"} · ${Math.abs(longitude).toFixed(2)}°${longitude >= 0 ? "E" : "W"}`;
+    `${formatDegrees(latitude, 2, "N", "S")} · ${formatDegrees(longitude, 2, "E", "W")}`;
   const mapPointAtPointer = (event) => {
     const transform = worldMap.getScreenCTM();
     if (!transform) return null;
@@ -1617,9 +1639,9 @@ if (worldMap) {
   worldMap.addEventListener("pointermove", (event) => {
     const point = mapPointAtPointer(event);
     byId("mapCoordinateReadout").textContent = point
-      ? formatCoordinates(inverseProjectCoordinates(point.x, point.y)) : "Outside mapped coordinates";
+      ? formatCoordinates(inverseProjectCoordinates(point.x, point.y)) : uiText("Outside mapped coordinates");
   });
-  worldMap.addEventListener("pointerleave", () => { byId("mapCoordinateReadout").textContent = "Click or tap the map to zoom in"; });
+  worldMap.addEventListener("pointerleave", () => { byId("mapCoordinateReadout").textContent = uiText("Click or tap the map to zoom in"); });
   worldMap.addEventListener("pointerup", (event) => { releasedPointer = event; });
   worldMap.addEventListener("click", (event) => {
     // Some browsers round click positions to whole pixels, which can put a
@@ -1651,8 +1673,8 @@ function showSettingsToast(text, failed = false) {
   const toast = document.createElement("button");
   toast.type = "button";
   toast.className = `dialog-toast${failed ? " dialog-toast--error" : ""}`;
-  toast.textContent = `${failed ? "Error: " : ""}${text}`;
-  toast.setAttribute("aria-label", `${toast.textContent} Click to dismiss.`);
+  toast.textContent = failed ? uiText("Error: {message}", {message: text}) : text;
+  toast.setAttribute("aria-label", uiText("{message} Click to dismiss.", {message: toast.textContent}));
   toast.addEventListener("click", () => {
     clearTimeout(settingsToastTimer);
     toast.remove();
@@ -1669,6 +1691,34 @@ function initializeSettings() {
   const tabs = Array.from(settingsDialog.querySelectorAll("[data-settings-pane]"));
   const panes = Array.from(settingsDialog.querySelectorAll("[data-pane]"));
   const recordingCountFields = settingsDialog.querySelectorAll("[data-source-recording-count]");
+  const announcementVoice = byId("announcementVoice");
+  const announcementVariant = byId("announcementVariant");
+  const dialectOptions = Array.from(announcementVoice.options, option => ({
+    option, label: option.textContent,
+  }));
+  let macosSayDialects = {};
+  function showMacosSayDialects() {
+    const supported = macosSayDialects[announcementVariant.value] || [];
+    for (const {option, label} of dialectOptions) {
+      const available = supported.includes(option.value);
+      option.classList.toggle("macos-say-available", available);
+      option.textContent = available ? `${label} · macOS say` : label;
+    }
+    announcementVoice.classList.toggle("macos-say-available", supported.includes(announcementVoice.value));
+  }
+  announcementVariant.addEventListener("change", showMacosSayDialects);
+  announcementVoice.addEventListener("change", showMacosSayDialects);
+
+  async function refreshMacosSayDialects() {
+    try {
+      macosSayDialects = await request("/api/settings/macos-say-dialects");
+    } catch (error) {
+      macosSayDialects = {};
+      showSettingsToast(error.message, true);
+    }
+    showMacosSayDialects();
+  }
+
   let recordingCounts = {};
   let recordingCountsRequest = 0;
   function showRecordingCounts() {
@@ -1681,11 +1731,11 @@ function initializeSettings() {
       const nativeCount = recordingCounts[source];
       const additions = recordingCounts.user_recordings?.[kind] || 0;
       const count = nativeCount == null && !additions ? null : (nativeCount ?? 0) + additions;
-      field.textContent = count == null ? "—" : count.toLocaleString();
-      if (nativeCount != null && cached) field.textContent += " known";
+      field.textContent = count == null ? "—" : count.toLocaleString(uiRegion);
+      if (nativeCount != null && cached) field.textContent = uiText("{count} known", {count: field.textContent});
       field.title = count == null
-        ? (cached ? "No cached recording searches for these regions" : "Recording count unavailable")
-        : (cached && nativeCount != null ? "Cached recording matches and user additions" : `${count} ${count === 1 ? "recording" : "recordings"} in the selected catalog`);
+        ? (cached ? uiText("No cached recording searches for these regions") : uiText("Recording count unavailable"))
+        : (cached && nativeCount != null ? uiText("Cached recording matches and user additions") : uiText("{value1} {value2} in the selected catalog", {value1: count, value2: count === 1 ? uiText("recording") : uiText("recordings")}));
     });
   }
   async function refreshRecordingCounts() {
@@ -1749,7 +1799,7 @@ function initializeSettings() {
   }
 
   function forecastCatalogLabel() {
-    return {ocean_swell: "Ocean Swells", storm_outlook: "Storm Outlook", birdsong: "Birdsong", frog_calls: "Frog Calls", whale_song: "Whale Song", dolphin_calls: "Dolphin Calls"}[activeForecastCatalog];
+    return {ocean_swell: uiText("Ocean Swells"), storm_outlook: uiText("Storm Outlook"), birdsong: uiText("Birdsong"), frog_calls: uiText("Frog Calls"), whale_song: uiText("Whale Song"), dolphin_calls: uiText("Dolphin Calls")}[activeForecastCatalog];
   }
 
   function movedForecastLocationName(latitude, longitude) {
@@ -1769,13 +1819,13 @@ function initializeSettings() {
         "data-location-marker": index,
         role: "button",
         tabindex: "0",
-        "aria-label": `Location ${index + 1}: ${location.name}`,
+        "aria-label": uiText("Location {number}: {name}", {number: index + 1, name: displayPlace(location.name)}),
       });
       const circle = createSvgElement("circle", {cx: position.x, cy: position.y, r: 13});
       const label = createSvgElement("text", {x: position.x, y: position.y + 4, "text-anchor": "middle"});
       label.textContent = String(index + 1);
       const title = createSvgElement("title");
-      title.textContent = `${location.name} · ${Number(location.latitude).toFixed(2)}, ${Number(location.longitude).toFixed(2)}`;
+      title.textContent = `${displayPlace(location.name)} · ${Number(location.latitude).toFixed(2)}, ${Number(location.longitude).toFixed(2)}`;
       marker.append(circle, label, title);
       marker.addEventListener("click", (event) => {
         event.stopPropagation();
@@ -1796,7 +1846,8 @@ function initializeSettings() {
     const wrapper = document.createElement("label");
     wrapper.className = "forecast-coordinate-input";
     const caption = document.createElement("span");
-    caption.textContent = label;
+    caption.textContent = uiLocale.language && uiLocale.language !== "en"
+      ? uiText(label === "Lat" ? "Latitude" : "Longitude") : label;
     const input = document.createElement("input");
     input.type = "number";
     input.min = String(minimum);
@@ -1834,7 +1885,7 @@ function initializeSettings() {
       selector.type = "button";
       selector.className = "forecast-location-number";
       selector.textContent = String(index + 1);
-      selector.setAttribute("aria-label", `Select location ${index + 1}`);
+      selector.setAttribute("aria-label", uiText("Select location {number}", {number: index + 1}));
       selector.addEventListener("click", () => {
         selectedForecastLocation = index;
         renderForecastLocationEditor();
@@ -1850,12 +1901,12 @@ function initializeSettings() {
       const nameField = document.createElement("label");
       nameField.className = "forecast-location-name";
       const nameLabel = document.createElement("span");
-      nameLabel.textContent = "Name";
+      nameLabel.textContent = uiText("Name");
       const name = document.createElement("input");
       name.type = "text";
       name.maxLength = 80;
-      name.value = location.name;
-      name.setAttribute("aria-label", `Location ${index + 1} name`);
+      name.value = birdsongLocationsReadOnly() || marineLocationsReadOnly() ? displayPlace(location.name) : location.name;
+      name.setAttribute("aria-label", uiText("Location {number} name", {number: index + 1}));
       name.addEventListener("focus", () => {
         selectedForecastLocation = index;
         renderForecastMarkers();
@@ -1875,13 +1926,14 @@ function initializeSettings() {
         const include = document.createElement("input");
         include.type = "checkbox";
         include.checked = location.selected;
-        include.setAttribute("aria-label", `Include ${location.name}`);
+        include.setAttribute("aria-label", uiText("Include {name}", {name: location.name}));
         include.addEventListener("change", () => {
           location.selected = include.checked;
           renderForecastLocationEditor();
         });
         const recordingCount = Number(location.recording_count || 0);
-        includeLabel.append(include, document.createTextNode(`Include in playback · ${recordingCount} recording${recordingCount === 1 ? "" : "s"}`));
+        const countLabel = uiText(recordingCount === 1 ? "{count} recording" : "{count} recordings", {count: recordingCount});
+        includeLabel.append(include, document.createTextNode(uiText("Include in playback · {count}", {count: countLabel})));
         fields.prepend(includeLabel);
       }
       row.append(selector, fields);
@@ -1895,14 +1947,18 @@ function initializeSettings() {
       button.classList.toggle("is-active", button.dataset.locationCatalog === activeForecastCatalog);
     });
     byId("forecastLocationCount").textContent = marineLocationsReadOnly()
-      ? `${catalog.filter((location) => location.selected).length} / ${catalog.length} sites selected`
-      : `${catalog.length} / 19 locations`;
+      ? uiText("{value1} / {value2} sites selected", {value1: catalog.filter((location) => location.selected).length, value2: catalog.length})
+      : uiText("{value1} / 19 locations", {value1: catalog.length});
     byId("restoreForecastLocations").disabled = birdsongLocationsReadOnly();
     byId("forecastLocationReadout").textContent = marineLocationsReadOnly()
-      ? "Choose recording sites. Each return to a site plays its next recording. Map points mark documented recording locations or regions."
+      ? uiText("Choose recording sites. Each return to a site plays its next recording. Map points mark documented recording locations or regions.")
       : birdsongLocationsReadOnly()
-      ? "Commons uses curated locations. Select Xeno-canto in Sound Sources to edit regions."
-      : `Location ${selectedForecastLocation + 1} selected. Click the map to move it.${RECORDED_BACKGROUNDS.includes(activeForecastCatalog) ? ` ${forecastCatalogLabel()} searches within 100 km.` : ""}`;
+      ? uiText("Commons uses curated locations. Select Xeno-canto in Sound Sources to edit regions.")
+      : [
+        uiText("Location {number} selected. Click the map to move it.", {number: selectedForecastLocation + 1}),
+        RECORDED_BACKGROUNDS.includes(activeForecastCatalog)
+          ? uiText("{source} searches within 100 km.", {source: forecastCatalogLabel()}) : "",
+      ].filter(Boolean).join(" ");
     renderForecastMarkers();
     renderForecastLocationList();
   }
@@ -1924,8 +1980,8 @@ function initializeSettings() {
     document.querySelectorAll("[data-map-terrain]").forEach((terrain) => {
       terrain.setAttribute("href", `/static/world-terrain-${mapProjection}${mapCenterLongitude ? `-${mapCenterLongitude}` : ""}.png`);
     });
-    byId("worldMapDescription").textContent = `${mapProjection === "eckert_iv" ? "Eckert IV" : "Robinson"} projection with land cover, mountain relief, ocean depth shading, latitude and longitude grid, approximate system location, recent environmental locations, and animated sound cues.`;
-    byId("mapCoordinateReadout").textContent = "Click or tap the map to zoom in";
+    byId("worldMapDescription").textContent = uiText("{projection} projection with land cover, mountain relief, ocean depth shading, latitude and longitude grid, approximate system location, recent environmental locations, and animated sound cues.", {projection: mapProjection === "eckert_iv" ? "Eckert IV" : "Robinson"});
+    byId("mapCoordinateReadout").textContent = uiText("Click or tap the map to zoom in");
     renderMapProjection();
     renderMapGrid();
     renderForecastMarkers();
@@ -1953,7 +2009,11 @@ function initializeSettings() {
         location.latitude, location.longitude
       );
       renderForecastLocationEditor();
-      byId("forecastLocationReadout").textContent = `Moved location ${selectedForecastLocation + 1} to ${Math.abs(location.latitude).toFixed(2)}°${location.latitude >= 0 ? "N" : "S"}, ${Math.abs(location.longitude).toFixed(2)}°${location.longitude >= 0 ? "E" : "W"}.`;
+      byId("forecastLocationReadout").textContent = uiText("Moved location {number} to {latitude}, {longitude}.", {
+        number: selectedForecastLocation + 1,
+        latitude: formatDegrees(location.latitude, 2, "N", "S"),
+        longitude: formatDegrees(location.longitude, 2, "E", "W"),
+      });
     });
   }
   settingsDialog.querySelectorAll("[data-location-catalog]").forEach((button) => {
@@ -1969,7 +2029,7 @@ function initializeSettings() {
     );
     selectedForecastLocation = 0;
     renderForecastLocationEditor();
-    showSettingsToast(`${forecastCatalogLabel()} defaults restored. Save settings to apply.`);
+    showSettingsToast(uiText("{value1} defaults restored. Save settings to apply.", {value1: forecastCatalogLabel()}));
   });
 
   function activatePane(name, focusTab = false) {
@@ -1985,6 +2045,7 @@ function initializeSettings() {
       pane.hidden = !active;
     });
     if (name === "locations") renderForecastLocationEditor();
+    if (name === "instruments") refreshMacosSayDialects();
   }
 
   function openSettings() {
@@ -2181,7 +2242,7 @@ function initializeSettings() {
               event2Volume: "event_2", event3Volume: "event_3"}[button.dataset.volume],
           }),
         });
-        showSettingsToast("Previewed " + instrumentLabel(payload.instrument) + ".");
+        showSettingsToast(uiText("Previewed {instrument}.", {instrument: instrumentLabel(payload.instrument)}));
         await Promise.all([updateStatus(), updateEvents()]);
       } catch (error) {
         showSettingsToast(error.message, true);
@@ -2224,12 +2285,13 @@ function initializeSettings() {
     event.preventDefault();
     const saveButton = settingsForm.querySelector('button[type="submit"]');
     saveButton.disabled = true;
-    saveButton.textContent = "Saving…";
+    saveButton.textContent = uiText("Saving…");
     try {
       await request("/api/settings/display", {
         method: "PUT",
         body: JSON.stringify({
           theme: document.documentElement.dataset.theme,
+          language_mode: byId("languageMode").value,
           background_animation: document.querySelector('input[name="backgroundAnimation"]:checked').value,
           background_palette: byId("backgroundPalette").value,
           background_murmuration_palette: byId("backgroundMurmurationPalette").value,
@@ -2308,33 +2370,37 @@ function initializeSettings() {
       if (audioSettings.kma_credentials_configured) {
         kmaToggle.dataset.credentialsConfigured = "true";
         kmaApiKey.value = "";
-        kmaApiKey.placeholder = "Saved — enter only to replace";
+        kmaApiKey.placeholder = uiText("Saved — enter only to replace");
         updateKmaCredentials();
       }
       if (audioSettings.eumetsat_credentials_configured) {
         mtgLiToggle.dataset.credentialsConfigured = "true";
         eumetsatConsumerKey.value = "";
         eumetsatConsumerSecret.value = "";
-        eumetsatConsumerKey.placeholder = "Saved — enter only to replace";
-        eumetsatConsumerSecret.placeholder = "Saved — enter only to replace";
+        eumetsatConsumerKey.placeholder = uiText("Saved — enter only to replace");
+        eumetsatConsumerSecret.placeholder = uiText("Saved — enter only to replace");
         updateMtgLiCredentials();
       }
       if (audioSettings.xeno_canto_credentials_configured) {
         sharedXenoCantoKeyInputs.forEach((input) => {
           input.value = "";
-          input.placeholder = "Saved — enter only to replace";
+          input.placeholder = uiText("Saved — enter only to replace");
         });
       }
       if (recordingKind && !audioSettings[`${recordingKind}_enabled`]) stopRecordingPlayback();
       refreshRecordingCounts();
       await updateSystemLocation();
-      showSettingsToast("Settings saved.");
+      if (byId("languageMode").value !== savedDisplaySettings.language_mode) {
+        window.location.reload();
+        return;
+      }
+      showSettingsToast(uiText("Settings saved."));
       await updateEvents();
     } catch (error) {
       showSettingsToast(error.message, true);
     } finally {
       saveButton.disabled = false;
-      saveButton.textContent = "Save settings";
+      saveButton.textContent = uiText("Save settings");
     }
   });
 }
@@ -2367,5 +2433,5 @@ const savedDisplaySettings = JSON.parse(byId("displaySettingsData")?.textContent
 applyTheme(savedDisplaySettings.theme);
 themeInputs.forEach((input) => input.addEventListener("change", () => {
   applyTheme(input.value);
-  showSettingsToast("Theme applied. Save settings to keep it after restart.");
+  showSettingsToast(uiText("Theme applied. Save settings to keep it after restart."));
 }));

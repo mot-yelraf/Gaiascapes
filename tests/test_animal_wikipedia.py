@@ -67,5 +67,23 @@ const respond=(request,title,image='https://upload.wikimedia.org/example.jpg')=>
   respond(pending.at(-1),'Test bird',image === undefined ? '' : image);await bird;
   assert.equal(element('animalImage').hidden,true);
  }
+ await api.update(null);
+ vm.runInContext("uiLocale.language = 'fr'",scope);
+ const translated=api.update(event('whale_song','Humpback whale song',0));
+ const englishLink=new URL(pending.at(-1).url);
+ assert.equal(englishLink.searchParams.get('lllang'),'fr');
+ pending.at(-1).resolve({ok:true,json:async()=>({query:{pages:[{
+  title:'Humpback whale',extract:'English text',langlinks:[{lang:'fr',title:'Baleine à bosse'}]}]}})});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(new URL(pending.at(-1).url).hostname,'fr.wikipedia.org');
+ respond(pending.at(-1),'Baleine à bosse');await translated;
+ assert.equal(element('animalArticleText').lang,'fr');
+ assert.match(element('animalArticleSource').href,/fr\.wikipedia\.org/);
+
+ await api.update(null);
+ const fallback=api.update(event('dolphin_calls','Dolphin vocalizations',0));
+ respond(pending.at(-1),'Dolphin');await fallback;
+ assert.equal(element('animalArticleText').lang,'en');
+ assert.match(element('animalCaption').textContent,/English article/);
 })().catch(e=>{console.error(e);process.exitCode=1});
 ''', 'animal-wikipedia.js')

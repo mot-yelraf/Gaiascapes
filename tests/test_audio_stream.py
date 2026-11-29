@@ -16,6 +16,7 @@ from gaiascapes_host.audio_stream import (
 )
 from gaiascapes_host.config import AppConfig
 from gaiascapes_host.osc import encode_message
+from test_browser_recovery import LOCALIZED_VM
 
 
 def audio_packet(token, sequence=0, samples=None):
@@ -192,7 +193,7 @@ function packet(sequence, value=.2) {
 })().catch(error=>{console.error(error);process.exitCode=1;});
 '''
     source = Path(__file__).parents[1] / 'src/gaiascapes_host/static/live-audio.js'
-    result = subprocess.run([node, '-e', script, str(source)], capture_output=True,
+    result = subprocess.run([node, '-e', LOCALIZED_VM + script, str(source)], capture_output=True,
                             text=True, timeout=10)
     assert result.returncode == 0, result.stderr
 
@@ -241,6 +242,6 @@ const listen = source.slice(source.indexOf('async function listenOnDevice()'),
 })().catch(error => {console.error(error); process.exitCode = 1;});
 '''
     source = Path(__file__).parents[1] / 'src/gaiascapes_host/static/app.js'
-    result = subprocess.run([node, '-e', script, str(source)], capture_output=True,
+    result = subprocess.run([node, '-e', LOCALIZED_VM + script, str(source)], capture_output=True,
                             text=True, timeout=10)
     assert result.returncode == 0, result.stderr

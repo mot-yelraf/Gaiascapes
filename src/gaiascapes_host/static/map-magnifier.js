@@ -113,7 +113,7 @@
       occupied.push(box);
       const dot = svg("circle", {cx: x, cy: y, r: 2.8});
       const text = svg("text", {x: box.textX, y: y + 4,
-        "text-anchor": box.anchor, "font-size": fontSize});
+        "text-anchor": box.anchor, "font-size": fontSize, direction: "ltr", "unicode-bidi": "plaintext"});
       text.textContent = name;
       const label = svg("g");
       label.append(dot, text);
@@ -204,11 +204,20 @@
           if (isCurrent()) status.textContent += (status.textContent ? " " : "") + message;
         };
         drawTerrain(context, view.projection, version, isCurrent)
-          .catch(() => reportUnavailable("Terrain is unavailable."));
-        placesRequest ??= fetch(`${ASSETS}/places.json?v=${version}`).then(response => {
-          if (!response.ok) throw new Error("Unable to load place names.");
+          .catch(() => reportUnavailable(uiText("Terrain is unavailable.")));
+        const loadNames = async (path) => {
+          const response = await fetch(`${ASSETS}/${path}?v=${version}`);
+          if (!response.ok) throw new Error(uiText("Unable to load place names."));
           return response.json();
-        }).catch(error => {
+        };
+        const language = uiLocale.language;
+        placesRequest ??= Promise.all([
+          loadNames("places.json"),
+          language && language !== "en" ? loadNames(`place-labels/${language}.json`).catch(() => ({})) : {},
+        ]).then(([places, names]) => places.map(([name, latitude, longitude], index) => {
+          const label = names[index] || (Object.hasOwn(names, name) ? names[name] : name);
+          return [label, latitude, longitude];
+        })).catch(error => {
           placesRequest = null;
           throw error;
         });
@@ -216,7 +225,7 @@
           if (!isCurrent()) return;
           view.places = places;
           renderOverlays();
-        }).catch(() => reportUnavailable("Place names are unavailable."));
+        }).catch(() => reportUnavailable(uiText("Place names are unavailable.")));
       },
     };
   };

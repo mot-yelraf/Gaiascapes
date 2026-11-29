@@ -9,6 +9,7 @@ import shutil
 import subprocess
 
 import pytest
+from test_browser_recovery import LOCALIZED_VM
 
 
 def test_projection_round_trips_boundaries_and_equal_area():
@@ -86,4 +87,4 @@ vm.runInContext(`
   }
 `, context);
 '''
-    subprocess.run([node, "-e", script, str(source)], check=True)
+    subprocess.run([node, "-e", LOCALIZED_VM + script, str(source)], check=True)

@@ -1,8 +1,7 @@
-"""Optional macOS speech rendering through the SuperCollider Say quark.
+"""Render speech using macOS say directly or through the optional Say quark.
 
-A standalone language process loads the installed quark and writes a WAV file.
-Its configuration, SayBuf scratch directory, and subprocesses are isolated from
-both the running renderer and the user's normal SuperCollider session.
+Both paths use installed system voices and write WAV files. The legacy quark
+path runs in an isolated SuperCollider language process.
 """
 
 import json
@@ -18,6 +17,7 @@ import subprocess
 # Upstream documents use on 10.11–10.14, but declares no minimum OS version.
 # Use the oldest documented version as a conservative floor, then probe runtime.
 MINIMUM_MACOS = (10, 11)
+SAY_EXECUTABLE = Path("/usr/bin/say")
 # Only explicit, known native voices: never silently substitute another dialect
 # or gender. Missing choices fall back to the selected eSpeak NG voice.
 NATIVE_VOICES = {
@@ -33,6 +33,15 @@ NATIVE_VOICES = {
     "uk": ("uk_UA", ("Lesya",), ()),
     "pt": ("pt_PT", ("Joana",), ("Joaquim",)),
     "pt-br": ("pt_BR", ("Luciana",), ("Felipe",)),
+    "fr-ca": ("fr_CA", ("Amélie", "Amelie"), ("Nicolas",)),
+    "ar": ("ar_001", (), ("Majed", "Maged")),
+    "hi": ("hi_IN", ("Lekha",), ()),
+    "it": ("it_IT", ("Alice",), ("Luca",)),
+    "ja": ("ja_JP", ("Kyoko",), ("Otoya",)),
+    "nl": ("nl_NL", ("Claire",), ("Xander",)),
+    "pl": ("pl_PL", ("Zosia",), ()),
+    "cmn": ("zh_CN", ("Tingting",), ()),
+    "id": ("id_ID", ("Damayanti",), ()),
 }
 
 # Text goes in a UTF-8 file, never into Say's shell-built command string.
@@ -57,7 +66,7 @@ def say_quark_paths() -> tuple[Path, Path, Path] | None:
         version = tuple(int(part) for part in platform.mac_ver()[0].split('.')[:2])
     except ValueError:
         return None
-    if version < MINIMUM_MACOS or not Path('/usr/bin/say').is_file():
+    if version < MINIMUM_MACOS or not SAY_EXECUTABLE.is_file():
         return None
     candidates = [Path(value) for value in [shutil.which('sclang')] if value]
     candidates += [Path('/Applications/SuperCollider.app/Contents/MacOS/sclang'),
@@ -79,18 +88,59 @@ def say_quark_paths() -> tuple[Path, Path, Path] | None:
     return None
 
 
-def native_voice(dialect: str, variant: str) -> str | None:
-    """Select an installed native voice matching both dialect and requested variant."""
-    locale, female, male = NATIVE_VOICES[dialect]
-    result = subprocess.run(['/usr/bin/say', '-v', '?'], capture_output=True, text=True,
+def _installed_voices() -> set[tuple[str, str]]:
+    result = subprocess.run([str(SAY_EXECUTABLE), '-v', '?'], capture_output=True, text=True,
                             timeout=5, check=True)
-    installed = {}
+    installed = set()
     for line in result.stdout.splitlines():
         match = re.match(r'^(.+?)\s+([a-z]{2,3}_[A-Za-z0-9_]+)\s+#', line)
         if match:
-            installed[match[1].strip()] = match[2]
+            # macOS can append a localized language label to the CLI voice name.
+            name = match[1].strip().partition(" (")[0]
+            installed.add((name, match[2]))
+    return installed
+
+
+def _matching_voice(dialect: str, variant: str, installed: set[tuple[str, str]]) -> str | None:
+    locale, female, male = NATIVE_VOICES[dialect]
     choices = male if variant == 'male' else female if variant == 'female' else female + male
-    return next((name for name in choices if installed.get(name) == locale), None)
+    return next((name for name in choices if (name, locale) in installed), None)
+
+
+def native_voice(dialect: str, variant: str) -> str | None:
+    """Select an installed native voice matching both dialect and requested variant."""
+    return _matching_voice(dialect, variant, _installed_voices())
+
+
+def available_native_dialects(variants: tuple[str, ...]) -> dict[str, list[str]]:
+    """List dialects with a matching installed Apple voice for each variant."""
+    if not macos_say_available():
+        return {}
+    installed = _installed_voices()
+    return {variant: [dialect for dialect in NATIVE_VOICES if _matching_voice(dialect, variant, installed)]
+            for variant in variants}
+
+
+def macos_say_available() -> bool:
+    """Return whether the built-in speech utility is present on this Mac."""
+    return platform.system() == "Darwin" and SAY_EXECUTABLE.is_file()
+
+
+def render_macos_say(text: str, dialect: str, variant: str, directory: Path, output: Path) -> None:
+    """Write a WAV at the voice's default rate without starting SuperCollider."""
+    voice = native_voice(dialect, variant)
+    if voice is None:
+        raise RuntimeError("No installed Say voice matches the dialect and variant")
+    source = directory / "text.txt"
+    source.write_text(text, encoding="utf-8")
+    result = subprocess.run(
+        [str(SAY_EXECUTABLE), "-v", voice, "--file-format=WAVE", "--data-format=LEI16",
+         "-f", str(source), "-o", str(output)],
+        capture_output=True, timeout=15,
+    )
+    if result.returncode:
+        raise RuntimeError("macOS say failed to render audio: "
+                           + result.stderr.decode("utf-8", errors="replace").strip()[-300:])
 
 
 def render_say(text: str, dialect: str, variant: str, directory: Path, output: Path) -> None:

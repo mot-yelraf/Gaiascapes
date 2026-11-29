@@ -9,6 +9,7 @@ import shutil
 import subprocess
 
 import pytest
+from test_browser_recovery import LOCALIZED_VM
 
 
 def test_recording_map_ring_tracks_audio_time_and_duration():
@@ -76,7 +77,7 @@ activeRecordingAudio.delete(audio);
 frame();
 assert.equal(previewGroup.removed, true);
 '''
-    result = subprocess.run([node, "-e", script, str(source)],
+    result = subprocess.run([node, "-e", LOCALIZED_VM + script, str(source)],
                             capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr
 
@@ -152,7 +153,7 @@ vm.runInContext("animateCapturedEvent({kind: 'earthquake'}, '', 'event', 60)", c
 assert.equal(retained, 1); // Events keep their usual bursts in Paint mode.
 assert.deepEqual(timers, [4000, 4000]);
 '''
-    result = subprocess.run([node, "-e", script, str(source)],
+    result = subprocess.run([node, "-e", LOCALIZED_VM + script, str(source)],
                             capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr
 
@@ -208,7 +209,7 @@ context.cue = {duration: 8, volume: .4, event: {kind, traits: {media_url: "/test
 })().catch(error => { console.error(error); process.exitCode = 1; });
 '''
     result = subprocess.run(
-        [node, "-e", script, str(source), kind],
+        [node, "-e", LOCALIZED_VM + script, str(source), kind],
         capture_output=True, text=True, timeout=10,
     )
     assert result.returncode == 0, result.stderr
@@ -237,7 +238,7 @@ vm.runInContext(source.slice(source.indexOf("async function request("), source.i
   assert.equal((await vm.runInContext('request("/api/instruments/preview")', context)).played, true);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 '''
-    result = subprocess.run([node, "-e", script, str(source)], capture_output=True, text=True, timeout=10)
+    result = subprocess.run([node, "-e", LOCALIZED_VM + script, str(source)], capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr
 
 
@@ -282,7 +283,7 @@ context.byId = (id) => ({value: id === "birdsongProvider" ? "xeno_canto" : "bird
 vm.runInContext('latestBirdsongDownload = {state: "downloading", current: 12, total: 68, title: "Common Redpoll.mp3"}; updateBackgroundStatus(previous)', context);
 assert.equal(context.event, context.previous);
 '''
-    result = subprocess.run([node, "-e", script, str(source)], capture_output=True, text=True, timeout=10)
+    result = subprocess.run([node, "-e", LOCALIZED_VM + script, str(source)], capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr
 
 
@@ -433,7 +434,7 @@ context.cue = {sequence: 42, recording_rotation: true, duration: 24.5, volume: 1
   assert.equal(vm.runInContext('activeRecordingAudio.size', context), 1);
 })().catch(error => {console.error(error); process.exitCode = 1;});
 '''
-    result = subprocess.run([node, '-e', script, str(source), kind, str(duration)],
+    result = subprocess.run([node, '-e', LOCALIZED_VM + script, str(source), kind, str(duration)],
                             capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr
 
@@ -497,7 +498,7 @@ context.cue = {sequence: 42, recording_rotation: process.argv[2] === 'true', dur
   assert.equal(displayed.at(-1), null);
 })().catch(error => {console.error(error); process.exitCode = 1;});
 '''
-    result = subprocess.run([node, "-e", script, str(source), str(rotating).lower()],
+    result = subprocess.run([node, "-e", LOCALIZED_VM + script, str(source), str(rotating).lower()],
                             capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr
 
@@ -647,7 +648,7 @@ assert.throws(() => gain(invalid), /invalid audio/);
   assert.equal(player.decodedBuffer, null);
 })().catch(error => {console.error(error); process.exitCode = 1;});
 '''
-    result = subprocess.run([node, "-e", script, str(source)],
+    result = subprocess.run([node, "-e", LOCALIZED_VM + script, str(source)],
                             capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr
 
@@ -735,7 +736,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
   retry(); await flush(); assert.equal(advances.length, 2);
 })().catch(error => {console.error(error); process.exitCode = 1;});
 '''
-    result = subprocess.run([node, '-e', script, str(source), kind, failure],
+    result = subprocess.run([node, '-e', LOCALIZED_VM + script, str(source), kind, failure],
                             capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr
 
@@ -764,6 +765,6 @@ vm.runInContext(source.slice(0, source.indexOf('\nlet mapProjection =')), contex
   assert.equal(cleared, true);
 })().catch(error => {console.error(error); process.exitCode = 1;});
 '''
-    result = subprocess.run([node, '-e', script, str(source)],
+    result = subprocess.run([node, '-e', LOCALIZED_VM + script, str(source)],
                             capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr

@@ -1,6 +1,6 @@
 """Build the offline terrain and town assets for the map magnifier.
 
-Use the Natural Earth NE1_LR_LC_SR_W and populated places simple ZIP archives.
+Use the Natural Earth NE1_LR_LC_SR_W and populated places ZIP archives.
 Pillow and pyshp are build-time dependencies only.
 """
 
@@ -31,21 +31,39 @@ def build_magnifier(terrain_archive: Path, places_archive: Path, destination: Pa
             terrain.crop(bounds).save(destination / f"terrain-{row}-{column}.jpg",
                                       quality=78, optimize=True)
 
+    build_place_labels(places_archive, destination)
+
+
+def build_place_labels(places_archive: Path, destination: Path) -> None:
+    """Write base places and per-language overlays from Natural Earth names."""
+    languages = ("ar", "de", "es", "fr", "hi", "id", "it", "ja", "nl", "pl", "pt", "uk", "zh")
     with ZipFile(places_archive) as archive:
         stem = next(name.removesuffix(".shp") for name in archive.namelist() if name.endswith(".shp"))
         with shapefile.Reader(shp=archive.open(f"{stem}.shp"), dbf=archive.open(f"{stem}.dbf"),
                               shx=archive.open(f"{stem}.shx")) as source:
             places = []
             for entry in source.iterShapeRecords():
-                name = entry.record.name
+                record = {field.upper(): value for field, value in entry.record.as_dict().items()}
+                name = record["NAME"]
                 if name:
+                    names = {lang: record.get(f"NAME_{lang.upper()}") for lang in languages}
                     longitude, latitude = entry.shape.points[0]
-                    places.append((entry.record.scalerank, -entry.record.pop_max, name,
-                                   round(latitude, 5), round(longitude, 5)))
-    labels = [place[2:] for place in sorted(places)]
+                    places.append((record["SCALERANK"], -record["POP_MAX"], name,
+                                   round(latitude, 5), round(longitude, 5), names))
+    places.sort(key=lambda place: place[:5])
+    labels = [place[2:5] for place in places]
     (destination / "places.json").write_text(
         json.dumps(labels, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8"
     )
+
+    overlays = destination / "place-labels"
+    overlays.mkdir(exist_ok=True)
+    for language in languages:
+        localized = {index: names[language] for index, (_, _, name, _, _, names) in enumerate(places)
+                     if names[language] and names[language] != name}
+        (overlays / f"{language}.json").write_text(
+            json.dumps(localized, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8"
+        )
 
 
 if __name__ == "__main__":

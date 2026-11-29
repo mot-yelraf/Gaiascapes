@@ -39,8 +39,9 @@ headless installer includes both satellite extras.
 ## Audio
 
 SuperCollider is required for synthesized audio rendering, but not for capture,
-history, the web UI, or browser playback of animal recordings. The macOS Say
-quark needs SuperCollider; eSpeak NG can provide announcements independently.
+history, the web UI, or browser playback of animal recordings. The built-in macOS
+`say` command and eSpeak NG provide announcements independently. The optional
+Say quark requires SuperCollider.
 
 - macOS: install the SuperCollider application in `/Applications`.
 - Debian, Ubuntu, or Raspberry Pi OS: the installer installs
