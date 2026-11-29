@@ -3,6 +3,7 @@
 Mocks keep automated tests independent of installed voices and SuperCollider.
 """
 
+from pathlib import Path
 import subprocess
 from types import SimpleNamespace
 
@@ -113,8 +114,8 @@ def test_macos_say_writes_wav_without_shell_or_rate_override(tmp_path, monkeypat
 
     def run(command, **kwargs):
         source = tmp_path / 'text.txt'
-        assert source.read_text() == text
-        assert command == ['/usr/bin/say', '-v', 'Samantha', '--file-format=WAVE',
+        assert source.read_text(encoding="utf-8") == text
+        assert command == [str(Path('/usr/bin/say')), '-v', 'Samantha', '--file-format=WAVE',
                            '--data-format=LEI16', '-f', str(source), '-o', str(output)]
         assert kwargs['timeout'] == 15
         output.write_bytes(wav_bytes())

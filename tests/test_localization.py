@@ -50,12 +50,12 @@ def test_map_place_overlays_and_catalog_placeholders():
     """Keep locale assets in sync with the base map and interpolation tokens."""
     package = Path(__file__).parents[1] / "src/gaiascapes_host"
     assets = package / "static" / "map-magnifier"
-    places = json.loads((assets / "places.json").read_text())
+    places = json.loads((assets / "places.json").read_text(encoding="utf-8"))
     place_names = {name for name, _, _ in places}
     paris = next(i for i, (name, lat, _) in enumerate(places) if name == "Paris" and lat > 48)
     placeholder = re.compile(r"\{\w+\}")
     for language in CATALOG_LOCALES.keys() - {"en"}:
-        names = json.loads((assets / "place-labels" / f"{language}.json").read_text())
+        names = json.loads((assets / "place-labels" / f"{language}.json").read_text(encoding="utf-8"))
         assert names
         if language in {"jv", "su"}:
             assert names.keys() <= place_names
@@ -70,7 +70,7 @@ def test_map_place_overlays_and_catalog_placeholders():
             assert names["Yogyakarta"] == "Ngayogyakarta"
         if language == "su":
             assert names["Medan"] == "Médan"
-        catalog = json.loads((package / "locales" / f"{language}.json").read_text())
+        catalog = json.loads((package / "locales" / f"{language}.json").read_text(encoding="utf-8"))
         for source, translation in catalog.items():
             assert sorted(placeholder.findall(source)) == sorted(placeholder.findall(translation))
 
