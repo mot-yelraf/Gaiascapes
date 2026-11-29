@@ -6,9 +6,11 @@ live in `packaging/`; build with `python scripts/build_installers.py`.
 
 ## Installing
 
-- **macOS:** open the `.dmg` and drag **Gaiascapes.app** to Applications, or
-  run the `.pkg`. These are alternative installers for the same app. Open
-  Gaiascapes from Applications. No separate Python or Homebrew is needed.
+- **macOS:** choose the Apple Silicon (ARM64) or Intel (x86_64) installer for
+  your Mac. The Intel build supports macOS 12 Monterey and later. Open the
+  `.dmg` and drag **Gaiascapes.app** to Applications, or run the `.pkg`.
+  Both formats install the same app. Open Gaiascapes from Applications.
+  No separate Python or Homebrew is needed.
 - **Debian/Ubuntu/Raspberry Pi OS:** open the `.deb` with the distribution's
   package installer, or run `sudo apt install ./Gaiascapes-*.deb`. Use the package
   matching the machine's architecture. ARM64 is for 64-bit Raspberry Pi OS.
