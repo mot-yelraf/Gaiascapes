@@ -84,7 +84,7 @@ DEFAULT_INSTRUMENT_SLOTS = {
 DEFAULT_INSTRUMENT_VOLUMES = {
     "event_1": 1.0,
     "event_2": 1.0,
-    "event_3": 0.45,
+    "event_3": 1.0,
     "background": 1.0,
 }
 SUPPORTED_INSTRUMENTS = tuple(
@@ -242,7 +242,7 @@ class AppConfig:
     )
     announcement_voice: str = INTERFACE_VOICE
     announcement_variant: str = "female"
-    announcement_volume: float = 0.7
+    announcement_volume: float = 1.0
     enabled_sources: list[str] = field(
         default_factory=lambda: ["usgs", "open_meteo_marine", "open_meteo_storm", "noaa_glm"]
     )

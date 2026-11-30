@@ -116,9 +116,9 @@ NOAA marine recordings come from the [NCEI passive acoustic archive](https://www
 ### Announce Background
 
 Use the **Announce Background** checkbox below the background source tiles to
-enable speech for the background selected in **Sound Choices**. Earlier versions
-called this control **Announce Recording**. Choose a **Synthesizer** in the same
-tile, then click **Save settings**.
+enable speech for the background selected in **Sound Choices**. The checkbox
+also follows the [voice selector](#background-announcements). Choose a
+**Synthesizer** in the same tile, then click **Save settings**.
 
 ![Mammal source tiles followed by the announcement checkbox and synthesizer selector](docs/images/user-guide/18-mammal-announcement-sources.png)
 
@@ -186,7 +186,7 @@ To hear EUMETSAT or KMA lightning, choose **Thunder** in one of the three event 
 
 Open **Settings → Sound Choices**. The listening button is on the right of the heading. The first row contains **Units**, **Announce Background**, and **Background**. Below it are three independent event tiles: **Event 1**, **Event 2**, and **Event 3**. The location-privacy checkbox is beneath the sound tiles. These controls stack on narrow screens.
 
-![Sound Choices showing listening controls, Units, announcement dialect and voice variant, Birdsong, and three event voices](docs/images/user-guide/06-sound-choices.png)
+![Sound Choices showing listening controls, Units, announcement voice arrows, Birdsong, and three event voices](docs/images/user-guide/06-sound-choices.png)
 
 ### Listening from another device
 
@@ -217,7 +217,7 @@ Listening and muting take effect immediately and do not require **Save settings*
 
 Use the left and right arrows beneath a tile’s artwork to move through choices. Each sound list starts with **None**, followed by the remaining choices in A–Z order. The position indicator shows the selected item’s position and the number of choices. You can also use Left/Right while a sound card has keyboard focus; Home goes to the first choice and End to the last.
 
-Each role has its own **volume slider**, from **0–100%**. Zero mutes that role. Select **None** to leave the role unassigned. Adjusting one role’s volume does not change the others. Every slider uses the same squared response curve: 10% gives −40 dB, 50% gives −12 dB, and 90% gives about −1.8 dB relative to that sound at 100%. Save updates sounds already playing as well as subsequent cues; Preview uses the displayed level. Synthesized voices receive gain independently of their musical velocity, including an exact zero target for mute. Different instruments and recordings still have different natural loudness.
+Each role has its own **volume slider**, from **0–100%**, with a default of **100%**. Zero mutes that role. Select **None** to leave the role unassigned. Adjusting one role’s volume does not change the others. Every slider uses the same squared response curve: 10% gives −40 dB, 50% gives −12 dB, and 90% gives about −1.8 dB relative to that sound at 100%. Save updates sounds already playing as well as subsequent cues; Preview uses the displayed level. Synthesized voices receive gain independently of their musical velocity, including an exact zero target for mute. Different instruments and recordings still have different natural loudness.
 
 Recorded birds, frogs, whales, and dolphins are automatically volume-normalized before playback, including previews. Louder recordings are reduced toward a quiet background level (−30 dBFS gated RMS); quiet recordings are never boosted. Peak protection also controls transitions without adding gain. The Background volume slider controls the listening level directly through Web Audio with a squared gain curve: 10% is −40 dB relative to full volume, 50% is −12 dB, and 100% is the full normalized level. Saving applies its new level immediately to the recording already playing, including during transitions. At zero volume, recordings continue advancing silently; saving a higher volume restores sound without waiting for the recording to finish. The browser analyzes each recording on first use, which can briefly delay playback, and remembers its level for the current page session. Original recordings are unchanged. This uses gated RMS loudness estimation, so recordings with very different frequency content may still sound somewhat different in loudness. A browser that cannot analyze a recording shows a playback error instead of playing it at an uncontrolled level.
 
@@ -229,18 +229,17 @@ Choose **Imperial** or **Metric** to control displayed measurements, such as dis
 
 ### Background announcements
 
-Enable speech in [Sound Sources → Announce Background](#announce-background).
-Then open **Sound Choices → Announce Background** and set the following options
+Open **Sound Choices → Announce Background** and set the following options
 before clicking **Save settings**.
 
 | Control | What it does |
 | --- | --- |
 | **Dialect** | **Use system setting** follows the language resolved for the interface and uses bundled localized names when available. Choose a specific dialect to set the pronunciation yourself. A dialect override speaks animal names and places as written in the recording catalog. |
-| **Voice variant** | Choose **Female**, **Male**, or **Default**. **Default** lets Gaiascapes choose from the available voices for that dialect. Dialects with an installed Apple voice for the selected variant are marked **macOS say** and highlighted in light green. |
+| **Voice selector** | Use the left and right arrows to cycle through **None**, **System**, **Male**, and **Female**. **None** turns off announcements. **System** lets Gaiascapes choose from the available voices for the selected dialect. Dialects with a matching installed Apple voice are marked **macOS say** and highlighted in light green. |
 | **Announcement volume** | Adjusts speech independently of the background sound. Set it to **0%** to silence speech. |
 
-On new installations, announcements start off. The tile defaults to **Use system
-setting**, **Female**, and **70%** volume.
+On new installations, the voice selector shows **None**, Dialect is **Use system
+setting**, and announcement volume is **100%**.
 
 During playback, the outgoing background stops, the announcement plays, and the
 next background sound starts when speech finishes. For Ocean Swells and Storm
@@ -251,7 +250,7 @@ the location when available and skips the tile title.
 | Background | What you hear |
 | --- | --- |
 | **Animal recordings** | The species and named recording location. Coordinate-only locations are skipped. |
-| **Ocean Swells** | The location, swell height, period, and direction for the live model estimate. If only overall wave height is available, the announcement calls it wave height. |
+| **Ocean Swells** | The location, swell height, period, compass direction, and sea surface temperature when available. If only overall wave height is available, the announcement calls it wave height. |
 | **Storm Outlook** | The forecast location, atmospheric instability (CAPE), and forecast wind gusts. |
 
 Swell height and wind speed follow **Units**. Forecast announcements omit missing
@@ -455,9 +454,9 @@ the game and controls when clues and answers appear.
 Complete setup before showing the screen to the players.
 
 1. In **Settings → Sound Sources**, enable the animal recording source you want
-   to use. Clear the checkbox beside **Announce Background** so spoken names will
-   not give away the answer.
+   to use.
 2. In **Sound Choices**, select that animal source as **Background**. Set
+   **Announce Background** to **None** so spoken names stay hidden. Set
    **Event 1**, **Event 2**, and **Event 3** to **None** to avoid unrelated sounds
    during the quiz. Set a comfortable Background volume and save settings.
    If needed, select **Listen on this device** for the browser presenting the quiz.

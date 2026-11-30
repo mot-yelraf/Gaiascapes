@@ -108,6 +108,7 @@ h2 { font-family: Georgia, serif; font-weight: 400; font-size: 1.45rem; }
 .forecast-characteristics-details,
 .lightning-characteristics-location,
 .earthquake-characteristics-location { margin-bottom: 0 !important; font-size: .76rem !important; line-height: 1.35; letter-spacing: 0 !important; text-transform: none !important; white-space: nowrap; }
+.forecast-characteristics-details.swell-details { white-space: normal; text-align: center; }
 .storm-cape--weak { background: #475569; }
 .storm-cape--modest { background: #0f766e; }
 .storm-cape--substantial { background: #92400e; }
@@ -496,6 +497,7 @@ button.quiet { padding: 7px 10px; color: var(--muted); background: transparent; 
 .sound-track::-webkit-scrollbar { display: none; }
 .sound-choice img { display: block; width: 100%; height: clamp(2.5rem, calc((100dvh - 40rem) / 2), 5.5rem); object-fit: contain; background: #10221f; }
 .sound-choice span { display: block; padding: .3rem .2rem; font-size: .8rem; font-weight: 700; }
+.sound-choice--text { min-height: 2.75rem; }
 .sound-navigation { display: flex; justify-content: space-between; align-items: center; margin-top: .35rem; }
 .sound-navigation button { padding: .2rem .65rem; }
 .sound-position { font-size: .68rem; color: var(--muted); }

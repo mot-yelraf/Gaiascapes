@@ -44,6 +44,23 @@ def test_store_prunes_only_events_before_cutoff(tmp_path):
     assert [item.event_id for item in store.events_since(0)] == ["keep"]
 
 
+def test_store_fills_temperature_for_previously_captured_swell(tmp_path):
+    store = EventStore(tmp_path / "events.sqlite3")
+    store.initialize()
+    old_traits = {"place": "Uluwatu", "swell_period_s": 9.4}
+    old = GaiaEvent("open_meteo_marine", "swell", "ocean_swell", 100, traits=old_traits)
+    assert store.add_events((old,), ingested_at=110) == 1
+
+    fresh = GaiaEvent("open_meteo_marine", "swell", "ocean_swell", 100, traits={
+        **old_traits, "swell_period_s": 9.8, "sea_surface_temperature_c": 28.6,
+    })
+    assert store.add_events((fresh,), ingested_at=120) == 0
+    assert store.add_events((old, fresh), ingested_at=130) == 0
+    saved, = store.latest_events_by_kind_and_place(("ocean_swell",))
+    assert saved.traits == {**old_traits, "sea_surface_temperature_c": 28.6}
+    assert store.latest_ingested_at_for_provider("open_meteo_marine") == 110
+
+
 def test_store_retains_latest_earthquake_status_after_history_pruning(tmp_path):
     store = EventStore(tmp_path / "events.sqlite3")
     store.initialize()

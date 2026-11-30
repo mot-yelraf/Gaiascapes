@@ -142,17 +142,16 @@ def test_web_app_captures_and_reports_status(tmp_path):
         assert "USGS Earthquake Hazards Program data" not in home.text
         assert 'id="settingsDialog"' in home.text
         assert home.text.count("preview-instrument-button") == 4
-        assert home.text.count('<option value="none"') == 4
+        assert home.text.count('<option value="none"') == 5
         assert 'id="event1Instrument"' in home.text
         assert 'id="event2Instrument"' in home.text
         assert 'id="event3Instrument"' in home.text
         assert 'id="backgroundInstrument"' in home.text
         assert 'id="displayUnits"' in home.text
         for volume_id in (
-            "event1Volume", "event2Volume", "event3Volume", "backgroundVolume"
+            "event1Volume", "event2Volume", "event3Volume", "backgroundVolume", "announcementVolume"
         ):
-            assert f'id="{volume_id}" type="range"' in home.text
-        assert 'id="event3Volume" type="range" min="0" max="100" step="1" value="45"' in home.text
+            assert f'id="{volume_id}" type="range" min="0" max="100" step="1" value="100"' in home.text
         assert home.text.count('data-lightning-sample-rate type="range" min="1" max="11"') == 3
         assert 'id="event3LightningSampleRate" data-lightning-sample-rate type="range" min="1" max="11" step="1" value="1"' in home.text
         assert "The background remains continuous while its forecast location" not in home.text
@@ -177,7 +176,7 @@ def test_web_app_captures_and_reports_status(tmp_path):
                    (event_1_markup, event_2_markup, event_3_markup)) == 3
         assert "440 Hz Test Tone" not in home.text
         assert home.text.index('id="backgroundInstrument"') < home.text.index('id="event1Instrument"')
-        assert home.text.count("data-sound-picker") == 5
+        assert home.text.count("data-sound-picker") == 6
         assert home.text.index('id="displayUnits"') < home.text.index('id="backgroundInstrument"')
         assert home.text.count('id="displayUnits"') == 1
         for unit in ("metric", "imperial"):
@@ -696,7 +695,7 @@ def test_continuous_cycle_overlays_independent_ambient_layers(tmp_path):
     assert [mode for mode, cue in played if cue.kind == "ocean_swell"] == ["layer"]
     assert [mode for mode, cue in played if cue.kind != "ocean_swell"] == ["cue"]
     ocean_cue = next(cue for _, cue in played if cue.kind == "ocean_swell")
-    assert ocean_cue.duration == app.state.config.continuous_interval_seconds + 1.5
+    assert ocean_cue.duration == 33.0
     original_velocity = 20 + round(events[0].strength * 107.0)
     original_amplitude = 0.08 + ((original_velocity - 20) / 107.0 * 0.5)
     reduced_amplitude = 0.08 + ((ocean_cue.velocity - 20) / 107.0 * 0.5)
@@ -714,6 +713,39 @@ def test_continuous_cycle_overlays_independent_ambient_layers(tmp_path):
         item["event_id"] for item in first_history
     ]
     assert app.state.service._emitted_cues[-1]["history_updated"] is False
+
+
+def test_continuous_ocean_rotation_waits_three_periods_at_each_location(tmp_path, monkeypatch):
+    app = create_app(tmp_path, auto_capture=False, usgs_client=FakeUsgs())
+    app.state.config.event_instruments.update(background="ocean_swell")
+    svc = app.state.service
+    svc.playback.start()
+    now = time.time()
+    svc.store.add_events(tuple(
+        GaiaEvent("open_meteo_marine", place, "ocean_swell", now,
+                  traits={"place": place, "swell_period_s": period})
+        for place, period in (("A", 5.0), ("B", 11.5), ("C", None))
+    ))
+    svc.renderer.update_layer = lambda *_args: True
+    waits = []
+
+    async def expire_wait(signal, timeout):
+        signal.close()
+        waits.append(timeout)
+        if len(waits) == 3:
+            await svc.playback.stop()
+        raise asyncio.TimeoutError
+
+    async def run_rotation():
+        monkeypatch.setattr(asyncio.get_running_loop(), "time", lambda: 1000.0)
+        monkeypatch.setattr(asyncio, "wait_for", expire_wait)
+        await svc._continuous_loop()
+
+    asyncio.run(run_rotation())
+
+    expected = [15.0, 34.5, app.state.config.continuous_interval_seconds]
+    assert waits == expected
+    assert [cue["duration"] for cue in svc._emitted_cues] == expected
 
 
 def test_ambient_rotation_ignores_unrelated_event_query_volume(tmp_path):
@@ -979,6 +1011,18 @@ def test_event_history_publishes_background_only_when_visited_and_changed(tmp_pa
     assert status["cues"]["latest_earthquake_event"]["event_id"] == "later-quake"
     cues = asyncio.run(app.state.service.emitted_cues(after=0))["cues"]
     assert [cue["history_updated"] for cue in cues[:2]] == [True, False]
+
+    swell_with_temperature = GaiaEvent(
+        "open_meteo_marine", "bundoran-swell-temperature", "ocean_swell", now,
+        strength=swell.strength,
+        traits={**swell_same.traits, "sea_surface_temperature_c": 14.4},
+    )
+    app.state.service._record_emitted_cue(
+        ScoreCue(0, swell_with_temperature, 60, 80), "ocean_swell", publish_background=True
+    )
+    history = asyncio.run(app.state.service.recent_events(hours=1, limit=100))
+    latest_swell = next(item for item in history if item["kind"] == "ocean_swell")
+    assert latest_swell["traits"]["sea_surface_temperature_c"] == 14.4
 
 
 def test_status_retains_captured_earthquake_with_event_sounds_disabled(tmp_path):

@@ -415,9 +415,14 @@
                 <label class="announcement-dialect" for="announcementVoice">{{ tr("Dialect") }}
                   <select id="announcementVoice">{% for voice, label in announcement_voices.items() %}<option value="{{ voice }}" {% if announcement_voice == voice %}selected{% endif %}>{{ tr(label) if voice == "interface" else label }}</option>{% endfor %}</select>
                 </label>
-                <label class="announcement-dialect" for="announcementVariant">{{ tr("Voice variant") }}
-                  <select id="announcementVariant">{% for variant in announcement_variants %}<option value="{{ variant }}" {% if announcement_variant == variant %}selected{% endif %}>{{ tr(variant | capitalize) }}</option>{% endfor %}</select>
-                </label>
+                <select id="announcementVariant" data-variant="{{ announcement_variant }}" hidden>
+                  <option value="none" {% if not announcements_enabled %}selected{% endif %}>{{ tr("None") }}</option>
+                  {% for variant in announcement_variants %}<option value="{{ variant }}" {% if announcements_enabled and announcement_variant == variant %}selected{% endif %}>{{ tr("System" if variant == "default" else variant | capitalize) }}</option>{% endfor %}
+                </select>
+                <div class="sound-picker" data-sound-picker data-select="announcementVariant" data-text-only>
+                  <div class="sound-track" role="radiogroup" aria-label="{{ tr('Voice variant') }}"></div>
+                  <div class="sound-navigation"><button type="button" data-sound-step="-1" aria-label="{{ tr('Previous voice option') }}">←</button><span class="sound-position" aria-live="polite"></span><button type="button" data-sound-step="1" aria-label="{{ tr('Next voice option') }}">→</button></div>
+                </div>
                 <label class="volume-control" for="announcementVolume"><input id="announcementVolume" type="range" min="0" max="100" step="1" value="{{ (announcement_volume * 100) | round | int }}" aria-label="{{ tr('Announcement volume') }}"><output>{{ (announcement_volume * 100) | round | int }}%</output></label>
                 <span id="announcementStatus" role="status" aria-live="polite"></span>
               </article>

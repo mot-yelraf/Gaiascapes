@@ -324,6 +324,19 @@ def test_volume_slots_reject_out_of_range_values():
         volume_mappings_for_slots({"event_1": 1.2})
 
 
+def test_unset_volumes_default_to_full_volume(tmp_path):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({
+        "instrument_volumes": {"event_2": 0, "event_3": 0.45},
+        "announcement_volume": 0.7,
+    }), encoding="utf-8")
+
+    config = AppConfig.load(path)
+
+    assert config.volume_slots() == {"background": 1, "event_1": 1, "event_2": 0, "event_3": 0.45}
+    assert config.announcement_volume == 0.7
+
+
 def test_lightning_sample_rate_defaults_to_one_and_is_bounded():
     config = AppConfig()
     config.validate()

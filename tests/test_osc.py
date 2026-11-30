@@ -111,6 +111,10 @@ def test_renderer_updates_and_releases_persistent_layer(monkeypatch):
     assert sent[1][0].startswith(LAYER_STOP_ADDRESS.encode())
     assert renderer.status()["active_layers"] == []
 
+    event.traits["swell_period_s"] = None
+    assert renderer.update_layer(cue) is True
+    assert renderer.play(cue) is True
+
 
 def test_renderer_transmits_independent_gain_and_saved_channel_volumes(monkeypatch):
     packets = []

@@ -66,6 +66,7 @@ def test_marine_document_emits_swell_and_modeled_high_tide_turn():
             "swell_wave_height": [1.8, 3.0, 2.6],
             "swell_wave_period": [10.0, 14.0, 12.0],
             "swell_wave_direction": [220.0, 225.0, 230.0],
+            "sea_surface_temperature": [14.2, 14.4, 14.7],
             "sea_level_height_msl": [0.4, 0.9, 0.5],
         },
     }
@@ -77,6 +78,7 @@ def test_marine_document_emits_swell_and_modeled_high_tide_turn():
     assert swell.provider == "open_meteo_marine"
     assert swell.traits["swell_height_m"] == 3.0
     assert swell.traits["swell_period_s"] == 14.0
+    assert swell.traits["sea_surface_temperature_c"] == 14.4
     assert swell.strength == 0.5
     assert tide.traits["tide_state"] == "high"
     assert tide.traits["modeled"] is True
@@ -97,6 +99,7 @@ def test_marine_document_does_not_invent_a_tide_turn_on_a_slope():
     events = parse_marine_document(document, LOCATION, now=NOW)
 
     assert [event.kind for event in events] == ["ocean_swell"]
+    assert events[0].traits["sea_surface_temperature_c"] is None
 
 
 def test_storm_document_requires_meaningful_forecast_potential():
@@ -154,7 +157,7 @@ def test_open_meteo_client_caches_hourly_forecast_between_poll_cycles(monkeypatc
     monkeypatch.setattr(
         open_meteo.urllib.request,
         "urlopen",
-        lambda *_args, **_kwargs: calls.append(True) or Response(),
+        lambda request, **_kwargs: calls.append(request.full_url) or Response(),
     )
     clock = [100.0]
     monkeypatch.setattr(open_meteo.time, "monotonic", lambda: clock[0])
@@ -172,6 +175,7 @@ def test_open_meteo_client_caches_hourly_forecast_between_poll_cycles(monkeypatc
         event.as_dict() for event in refreshed
     )
     assert len(calls) == 2
+    assert "sea_surface_temperature" in calls[0]
 
 
 def test_open_meteo_429_uses_stale_cache_and_starts_cooldown(monkeypatch):

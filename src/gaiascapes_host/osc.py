@@ -9,6 +9,8 @@ from __future__ import annotations
 import socket
 import struct
 
+from gaiascapes.score import swell_period_seconds
+
 
 CUE_ADDRESS = "/gaia/cue"
 LAYER_ADDRESS = "/gaia/layer"
@@ -42,6 +44,15 @@ def encode_message(address: str, arguments) -> bytes:
     return _osc_string(address) + _osc_string("".join(tags)) + b"".join(payload)
 
 
+def _secondary_trait(event) -> float:
+    traits = event.traits
+    if event.kind == "ocean_swell" and "depth_km" not in traits:
+        return swell_period_seconds(event) or 0.0
+    return float(traits.get("depth_km", traits.get(
+        "swell_period_s", traits.get("wind_gust_kmh", traits.get("flash_area_km2", 0.0))
+    )))
+
+
 class OscRenderer:
     """Send the documented Gaiascapes cue contract over UDP."""
 
@@ -63,17 +74,7 @@ class OscRenderer:
         if selected_instrument == "none":
             return False
         magnitude = float(event.traits.get("magnitude", 0.0))
-        secondary = float(
-            event.traits.get(
-                "depth_km",
-                event.traits.get(
-                    "swell_period_s",
-                    event.traits.get(
-                        "wind_gust_kmh", event.traits.get("flash_area_km2", 0.0)
-                    ),
-                ),
-            )
-        )
+        secondary = _secondary_trait(event)
         arguments = (
             cue.event_id,
             cue.kind,
@@ -110,17 +111,7 @@ class OscRenderer:
             self.stop_layer(cue.kind)
             return False
         event = cue.event
-        secondary = float(
-            event.traits.get(
-                "depth_km",
-                event.traits.get(
-                    "swell_period_s",
-                    event.traits.get(
-                        "wind_gust_kmh", event.traits.get("flash_area_km2", 0.0)
-                    ),
-                ),
-            )
-        )
+        secondary = _secondary_trait(event)
         arguments = (
             cue.event_id,
             cue.kind,

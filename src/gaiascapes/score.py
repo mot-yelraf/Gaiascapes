@@ -4,6 +4,8 @@ Mapping functions translate event time, geography, and strength into a
 renderer-neutral score while preserving the source events for attribution.
 """
 
+import math
+
 LIGHTNING_OCTAVE_SHIFT = -12
 
 
@@ -84,6 +86,14 @@ def event_duration(event):
     if event.kind == "earthquake":
         return 1.2 + (event.strength * 5.8)
     return 0.18 + (event.strength * 1.6)
+
+
+def swell_period_seconds(event):
+    """Return the positive modeled swell period, if the forecast provides one."""
+    period = event.traits.get("swell_period_s")
+    if type(period) in (int, float) and math.isfinite(period) and period > 0:
+        return float(period)
+    return None
 
 
 def build_score(
