@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+import wave
 from pathlib import Path
 
 from gaiascapes.events import GaiaEvent
@@ -24,6 +25,8 @@ MARINE_KINDS = ("whale_song", "dolphin_calls")
 ARCHIVE_URL = "https://storage.googleapis.com/noaa-passive-bioacoustic/"
 DATASET_URL = "https://doi.org/10.25921/saca-sp25"
 MAX_AUDIO_BYTES = 64 * 1024 * 1024
+MIN_WHALE_RECORDING_SECONDS = 11
+MIN_DOLPHIN_RECORDING_SECONDS = 5
 CATALOG = tuple(json.loads(Path(__file__).with_name("sanctsound_catalog.json").read_text(encoding="utf-8"))["clips"])
 
 
@@ -146,9 +149,25 @@ class SanctSoundClient:
             return False
         with path.open("rb") as audio:
             header = audio.read(12)
-        return ((header[:4] == b"RIFF" and header[8:12] == b"WAVE")
-                or header[:3] == b"ID3"
-                or (len(header) >= 2 and header[0] == 0xff and header[1] & 0xe0 == 0xe0))
+        kind = clip.get("kind")
+        if header[:4] == b"RIFF" and header[8:12] == b"WAVE":
+            minimum = {"whale_song": MIN_WHALE_RECORDING_SECONDS,
+                       "dolphin_calls": MIN_DOLPHIN_RECORDING_SECONDS}.get(kind)
+            if minimum is None:
+                return True
+            try:
+                with wave.open(str(path), "rb") as audio:
+                    return audio.getnframes() >= minimum * audio.getframerate()
+            except (wave.Error, EOFError):
+                return False
+        is_mp3 = header[:3] == b"ID3" or (len(header) >= 2 and header[0] == 0xff and header[1] & 0xe0 == 0xe0)
+        if not is_mp3 or kind == "whale_song":
+            return False
+        # An MP3's reviewed duration belongs to the exact checksum-pinned file.
+        duration = clip.get("duration_seconds")
+        return kind != "dolphin_calls" or (
+            type(duration) in {int, float} and duration >= MIN_DOLPHIN_RECORDING_SECONDS
+        )
 
     @staticmethod
     def _valid_checksum(path: Path, clip: dict) -> bool:

@@ -52,6 +52,7 @@ CUE_LONG_POLL_SECONDS = 2.0
 FORECAST_ANNOUNCEMENT_JOIN_SECONDS = 1.0
 FORECAST_ANNOUNCEMENT_TIMEOUT_SECONDS = 46.0
 RECORDING_PROGRESS_TIMEOUT_SECONDS = 90.0
+RECORDING_HISTORY_LIMIT = 64
 EMITTED_CUE_LIMIT = 10000
 LOGGER = logging.getLogger("uvicorn.error")
 GLM_SONIFICATION_TIME_SCALE = 1.0
@@ -103,6 +104,22 @@ class _ForecastAnnouncement:
     accepting: bool = True
     listeners: set[str] = field(default_factory=set)
     finished: asyncio.Event = field(default_factory=asyncio.Event)
+
+
+@dataclass
+class _RecordingHistory:
+    """Keep recent visits independently of the source's forward rotation."""
+
+    events: deque[GaiaEvent] = field(default_factory=lambda: deque(maxlen=RECORDING_HISTORY_LIMIT))
+    position: int = -1
+
+    def find(self, step: int, quarantined: set[str]) -> int | None:
+        """Find the next playable visit in the requested direction."""
+        boundary = len(self.events) if step > 0 else -1
+        for position in range(self.position + step, boundary, step):
+            if self.events[position].traits.get("media_url") not in quarantined:
+                return position
+        return None
 
 
 class GaiascapesService:
@@ -207,6 +224,7 @@ class GaiascapesService:
             kind: {"state": "idle", "error": ""}
             for kind in ("birdsong", "frog_calls", *MARINE_KINDS, *MAMMAL_KINDS)
         }
+        self._recording_history = {kind: _RecordingHistory() for kind in self._recording_status}
         self._recording_sequences = {}
         self._recording_progress = {}
         self._recording_watchdog_task = None
@@ -745,6 +763,9 @@ class GaiascapesService:
             for source in SUPPORTED_SOURCES
         }
         pending_forecast = self._forecast_announcement
+        instrument_slots = self.config.instrument_slots()
+        background = instrument_slots["background"]
+        recording_history = self._recording_history.get(background)
         return {
             "capture": {
                 "polling": any(self.polling.running(source) for source in SUPPORTED_SOURCES if source != "noaa_glm"),
@@ -763,6 +784,8 @@ class GaiascapesService:
                 "forecast_announcement_event": pending_forecast.event if pending_forecast else None,
                 "latest_event": self._latest_emitted_event("event"),
                 "latest_earthquake_event": latest_earthquake,
+                "latest_lightning_event": self._latest_emitted_event("event", kind="lightning_flash"),
+                "latest_tide_turn_event": self._latest_emitted_event("event", kind="tide_turn"),
                 "latest_event_sounds": self._latest_event_sounds(),
             },
             "performance": self.player.status(),
@@ -772,7 +795,13 @@ class GaiascapesService:
                 "played_count": self.continuous_played_count,
                 "last_error": self.continuous_last_error,
                 "interval_seconds": self.config.continuous_interval_seconds,
-                "background_instrument": self.config.instrument_slots()["background"],
+                "background_instrument": background,
+                "instrument_slots": instrument_slots,
+                "previous_recording_available": (
+                    recording_history is not None
+                    and bool(self._instruments_for_kind(background))
+                    and recording_history.find(-1, self._quarantined_recordings) is not None
+                ),
                 "location_strategy": "background_rotation_with_due_events",
             },
             "osc": self.renderer.status(),
@@ -956,6 +985,7 @@ class GaiascapesService:
                 self._location_orders.pop(kind, None)
                 if kind in self._recording_status:
                     self._recording_status[kind] = {"state": "idle", "error": ""}
+                    self._recording_history[kind] = _RecordingHistory()
         return changed_kinds
 
     async def update_settings(self, changes: dict, path: Path) -> int:
@@ -1158,19 +1188,26 @@ class GaiascapesService:
             payload["forecast_announcement"] = {"sequence": pending.sequence, "event": pending.event}
         return payload
 
-    async def next_recording_image(self) -> dict:
-        """Pause playback and stage the next animal for image-only inspection."""
+    async def next_recording_image(self, *, previous: bool = False) -> dict:
+        """Pause playback and stage an adjacent recording for inspection or Play."""
         async with self._settings_lock:
             kind = self.config.instrument_slots()["background"]
             if kind not in self._recording_status or not self._instruments_for_kind(kind):
-                raise ValueError("Select an enabled animal recording background to use Next")
+                action = "Previous" if previous else "Next"
+                raise ValueError(f"Select an enabled animal recording background to use {action}")
+            history = self._recording_history[kind]
+            position = history.find(-1, self._quarantined_recordings) if previous else None
+            if previous and position is None:
+                raise ValueError("No previous recording is available")
             await self.stop_continuous()
             await self.player.stop()
             async with self._playback_lifecycle_lock:
                 client = getattr(self, kind)
-                cursor = self._ambient_cursors[kind]
-                event = await self._recording_at_cursor(kind, client)
-                self._ambient_cursors[kind] = cursor + 1
+                if previous:
+                    event = history.events[position]
+                else:
+                    event, position = await self._next_recording(kind, client, history)
+                self._remember_recording(kind, history, event, position)
                 self._staged_recording = (client, event)
                 return event.as_dict()
 
@@ -1274,6 +1311,19 @@ class GaiascapesService:
         if position < native_count:
             return await self._fetch_recording(client, turn * native_count + position)
         return await self._fetch_user_recording(additions[position - native_count])
+
+    async def _next_recording(self, kind, client, history):
+        position = history.find(1, self._quarantined_recordings)
+        if position is not None:
+            return history.events[position], position
+        return await self._recording_at_cursor(kind, client), None
+
+    def _remember_recording(self, kind, history, event, position):
+        if position is None:
+            self._ambient_cursors[kind] += 1
+            history.events.append(event)
+            position = len(history.events) - 1
+        history.position = position
 
     def _expire_recordings(self) -> None:
         """Release recordings whose player stopped reporting forward progress."""
@@ -1603,30 +1653,31 @@ class GaiascapesService:
         for kind in ("birdsong", "frog_calls", *MARINE_KINDS, *MAMMAL_KINDS):
             if not self._instruments_for_kind(kind) or kind in self._recording_sequences:
                 continue
-            cursor = self._ambient_cursors[kind]
             recording_client = getattr(self, kind)
+            history = self._recording_history[kind]
+            staged = self._staged_recording
+            use_staged = staged is not None and staged[0] is recording_client
             self._recording_status[kind] = {"state": "loading", "error": ""}
             try:
-                staged = self._staged_recording
-                if staged and staged[0] is recording_client:
+                if use_staged:
                     recording_event = staged[1]
                     self._staged_recording = None
-                    cursor -= 1  # Next already advanced the cursor for this visit.
                 else:
-                    recording_event = await self._recording_at_cursor(kind, recording_client)
+                    recording_event, position = await self._next_recording(kind, recording_client, history)
             except Exception as exc:
-                if getattr(self, kind) is recording_client and self._instruments_for_kind(kind):
+                if history is self._recording_history[kind] and self._instruments_for_kind(kind):
                     self._recording_status[kind] = {
                         "state": "unavailable" if isinstance(exc, NoRecordingsError) else "error",
                         "error": str(exc),
                     }
-                    self._ambient_cursors[kind] = cursor + 1
+                    self._ambient_cursors[kind] += 1
                     LOGGER.warning("%s recording retrieval failed; trying next selection: %s", kind, exc)
                 raise
-            if getattr(self, kind) is recording_client and self._instruments_for_kind(kind):
+            if history is self._recording_history[kind] and self._instruments_for_kind(kind):
                 self._recording_status[kind] = {"state": "ready", "error": ""}
                 selected.append(recording_event)
-                self._ambient_cursors[kind] = cursor + 1
+                if not use_staged:
+                    self._remember_recording(kind, history, recording_event, position)
         tide_events = await asyncio.to_thread(
             self.store.events_of_kinds_since,
             ("tide_turn",),

@@ -1,6 +1,6 @@
 <h1 align="center">Gaiascapes</h1>
 
-![Gaiascapes running on samhain, showing the live world map, birdsong, and recent environmental events.](docs/images/gaiascapes-app-frame.jpg)
+![Gaiascapes playing a humpback whale recording with the world map, Previous, Play/Pause and Next controls, and recent earthquake observations.](docs/images/gaiascapes-app-frame.jpg)
 
 Gaiascapes captures live terrestrial events and turns their time, location,
 and intensity into generative soundscapes. The primary runtime is
@@ -125,7 +125,7 @@ Healthy long recordings keep their place by reporting progress. Confirmed decodi
 failures cause one cache repair; a second failure quarantines that recording for
 the rest of the session. Previews remain limited to eight seconds.
 
-Whale Song and Dolphin Calls each have 19 verified default recording locations.
+Whale Song and Dolphin Calls each have 19 default recording locations.
 Whale Song includes natural-speed songs and calls from several whale species,
 using NOAA NCEI / SanctSound. Dolphin Calls supplements NOAA with documented
 Figshare, Zenodo, Commons, and Freesound recordings, including river dolphins
@@ -134,11 +134,12 @@ Choose included sites in Sound locations; each site shows its recording count.
 At least one site must remain selected. Map points identify documented recording
 positions or explicitly approximate regions, not exact animal positions.
 
-The whale catalog has 59 recordings and the dolphin catalog has 30. Most
+The whale catalog has 29 natural-speed recordings of at least 11 seconds, including 12
+bundled SanctSound recordings. The dolphin catalog has 32 recordings of at least five seconds. Most
 recordings download on first use and are cached beneath `data/media/whale_song/`
 and `data/media/dolphin_calls/`, with a 64 MiB per-file limit and pinned checksums.
-Four short CC BY Xiamen dolphin whistles are bundled at their original speed,
-resampled to 48 kHz to avoid a 129 MB archive download and support browser playback.
+Ten dolphin excerpts from Xiamen Bay, the Adriatic Sea, and NOAA SanctSound
+are bundled at their original speed and pitch.
 Each cue retains contributor credit, source, license, and available recording dates.
 The application's license does not relicense archive audio; some Freesound and
 Xeno-canto recordings are restricted to noncommercial use.
@@ -617,11 +618,11 @@ background, including Birdsong Atlas. Each musical role can also be set to None.
 displays swell and tide heights in meters or feet and earthquake depth in kilometers
 or miles. The main view is the map with the animated themed background and
 continuous playback controls. Event History is the last Settings menu option.
-The map shows three separate status tiles, side by side at the bottom on desktop
-and stacked on mobile, with the
-selected background's location and forecast characteristics, the latest event's type
-with its coordinates and event time, and a separately retained latest earthquake area
-followed by its magnitude, coordinates, and event time.
+The map shows one tile per selected sound in Background, Event 1, Event 2,
+and Event 3 order. Each tile is headed by the sound's name and shows its latest
+matching details. Choices set to None have no tile. On desktop, up to four tiles
+fit across one row that uses nearly the full window width. The group stays
+centered, and each tile keeps its size as choices change. On mobile the tiles stack.
 Independent 0–100%
 volume sliders sit beneath each Preview button for
 Event 1, Event 2, Event 3, and Background. New installations enable all background

@@ -7,6 +7,7 @@ use installed runtime state.
 import base64
 import hashlib
 import io
+import struct
 import wave
 
 import pytest
@@ -17,15 +18,19 @@ from gaiascapes_host.config import AppConfig
 
 @pytest.fixture
 def archive(monkeypatch):
-    data = io.BytesIO()
-    with wave.open(data, "wb") as wav:
-        wav.setparams((1, 2, 8000, 80, "NONE", "not compressed"))
-        wav.writeframes(b"\0\0" * 80)
-    payload = data.getvalue()
+    payload = wav_payload(11 * 8000)
     clips = tuple(dict(clip, size=len(payload), md5=base64.b64encode(
         hashlib.md5(payload, usedforsecurity=False).digest()).decode()) for clip in sanctsound.CATALOG)
     monkeypatch.setattr(sanctsound, "CATALOG", clips)
     return payload
+
+
+def wav_payload(frames):
+    data = io.BytesIO()
+    with wave.open(data, "wb") as wav:
+        wav.setparams((1, 2, 8000, frames, "NONE", "not compressed"))
+        wav.writeframes(b"\0\0" * frames)
+    return data.getvalue()
 
 
 @pytest.mark.parametrize("kind", sanctsound.MARINE_KINDS)
@@ -86,7 +91,7 @@ def test_invalid_regions_are_rejected(kind, selection):
         config.validate()
 
 
-def test_catalog_contains_verified_target_recordings_and_nineteen_sites():
+def test_catalog_contains_verified_target_recordings_and_sites():
     for kind in sanctsound.MARINE_KINDS:
         assert len(sanctsound.available_locations(kind)) == 19
         assert len(set(sanctsound.default_regions(kind))) == 19
@@ -99,6 +104,28 @@ def test_catalog_contains_verified_target_recordings_and_nineteen_sites():
             assert clip["license_url"].startswith("https://creativecommons.org/")
         assert -90 <= clip["latitude"] <= 90 and -180 <= clip["longitude"] <= 180
         assert 0 < clip["size"] < sanctsound.MAX_AUDIO_BYTES
+        if clip["kind"] == "whale_song":
+            assert clip["duration_seconds"] >= sanctsound.MIN_WHALE_RECORDING_SECONDS
+        if clip["kind"] == "dolphin_calls":
+            assert clip["duration_seconds"] >= sanctsound.MIN_DOLPHIN_RECORDING_SECONDS
+
+
+@pytest.mark.parametrize(("kind", "frames", "valid"), [
+    ("whale_song", 11 * 8000 - 1, False),
+    ("whale_song", 11 * 8000, True),
+    ("dolphin_calls", 5 * 8000 - 1, False),
+    ("dolphin_calls", 5 * 8000, True),
+])
+def test_minimum_marine_duration_uses_decoded_frames(tmp_path, kind, frames, valid):
+    payload = wav_payload(frames)
+    path = tmp_path / "clip.wav"
+    path.write_bytes(payload)
+    clip = {
+        "kind": kind,
+        "size": len(payload),
+        "md5": base64.b64encode(hashlib.md5(payload, usedforsecurity=False).digest()).decode(),
+    }
+    assert sanctsound.SanctSoundClient._valid_audio(path, clip) is valid
 
 
 @pytest.mark.parametrize("kind", sanctsound.MARINE_KINDS)
@@ -120,24 +147,71 @@ def test_complete_marine_cycles_advance_each_sites_recordings(tmp_path, monkeypa
 
 
 def test_bundled_recordings_keep_source_attribution_and_copy_to_runtime_data(tmp_path):
-    client = sanctsound.SanctSoundClient(tmp_path, "dolphin_calls", ["xiamen"],
-                                       lambda *_a, **_kw: pytest.fail("Bundled audio must not access the network"))
-    events = [client.event_at(index) for index in range(4)]
-    assert len({event.traits["recording_id"] for event in events}) == 4
-    for event in events:
-        path = client.media_dir / event.traits["media_url"].rsplit("/", 1)[-1]
+    from pathlib import Path
+
+    clips = [clip for clip in sanctsound.CATALOG if clip["kind"] == "dolphin_calls"]
+    bundled = [clip for clip in clips if clip.get("bundled_file")]
+    sites = list(dict.fromkeys(clip["site"] for clip in bundled))
+    assert set(sites) == {"adriatic", "ci04", "oc02", "pm01", "pm05", "xiamen"}
+    client = sanctsound.SanctSoundClient(tmp_path, "dolphin_calls", sites,
+                                        lambda *_a, **_kw: pytest.fail("Bundled dolphin excerpts must work offline"))
+    for clip in bundled:
+        site = clip["site"]
+        visits = [entry for entry in clips if entry["site"] == site]
+        event = client.event_at(sites.index(site) + visits.index(clip) * len(sites))
+        path = client.media_dir / clip["bundled_file"]
         with wave.open(str(path)) as audio:
-            assert audio.getframerate() == 48000
-            assert audio.getnframes() > 0
-        assert event.provider == "figshare"
-        assert event.traits["license"] == "CC BY 4.0"
+            assert (audio.getnchannels(), audio.getsampwidth(), audio.getframerate()) == (1, 2, 48000)
+            assert audio.getnframes() / audio.getframerate() == clip["duration_seconds"] >= 5
+        assert event.traits["recording_id"] == Path(clip["bundled_file"]).stem
+        assert event.provider == clip.get("provider", "noaa_sanctsound")
+        assert event.traits["license"] == ("CC BY 4.0" if clip.get("provider") else "CC0 1.0")
+        assert "original speed and pitch" in event.traits["processing"]
+        assert clip["source_audio_url"].startswith("https://")
+        assert clip["source_audio_md5"]
+
+
+def test_bundled_whale_excerpts_copy_offline_with_source_metadata(tmp_path):
+    clips = [clip for clip in sanctsound.CATALOG
+             if clip["kind"] == "whale_song" and clip.get("bundled_file", "").endswith("_excerpt.wav")]
+    assert len(clips) == 12
+    sites = list(dict.fromkeys(clip["site"] for clip in clips))
+    assert set(sites) == {"ci05", "gr01", "hi04", "mb01", "oc01", "oc03", "pm05", "sb01", "sb02", "sb03"}
+    client = sanctsound.SanctSoundClient(tmp_path, "whale_song", sites,
+                                       lambda *_args, **_kwargs: pytest.fail("Bundled clips must be offline"))
+    for clip in clips:
+        site = clip["site"]
+        visits = [entry for entry in sanctsound.CATALOG if entry["kind"] == "whale_song" and entry["site"] == site]
+        index = sites.index(site) + visits.index(clip) * len(sites)
+        event = client.event_at(index)
+        assert event.traits["recording_id"] == clip["bundled_file"].removesuffix(".wav")
+        assert event.traits["source_url"] == sanctsound.ARCHIVE_URL + clip["metadata"]
+        assert event.traits["license"] == "CC0 1.0"
         assert "original speed" in event.traits["processing"]
+        with wave.open(str(client.media_dir / clip["bundled_file"]), "rb") as audio:
+            assert (audio.getnchannels(), audio.getsampwidth()) == (1, 2)
+            assert audio.getframerate() in {24000, 48000}
+            assert audio.getnframes() / audio.getframerate() == clip["duration_seconds"] >= 11
+
+
+def test_sb02_rotates_to_an_audible_bundled_recording(tmp_path):
+    client = sanctsound.SanctSoundClient(tmp_path, "whale_song", ["sb02"],
+                                       lambda *_args, **_kwargs: pytest.fail("SB02 must work offline"))
+    event = client.event_at(0)
+    assert "original speed and pitch" in event.traits["processing"]
+    assert event.traits["title"] == "Humpback whale calls"
+    with wave.open(str(client.media_dir / (event.traits["recording_id"] + ".wav")), "rb") as audio:
+        assert (audio.getnchannels(), audio.getsampwidth(), audio.getframerate()) == (1, 2, 48000)
+        assert audio.getnframes() / audio.getframerate() == 34
+        samples = struct.iter_unpack("<h", audio.readframes(audio.getnframes()))
+        rms = (sum(sample * sample for (sample,) in samples) / audio.getnframes()) ** 0.5
+        assert 0.02 < rms / 32768 < 0.05
 
 
 def test_external_mp3_is_verified_and_cached(tmp_path):
     calls = []
     payload = b"ID3" + b"audio" * 10
-    clip = dict(object="external.mp3", size=len(payload), md5=base64.b64encode(
+    clip = dict(kind="dolphin_calls", duration_seconds=5, object="external.mp3", size=len(payload), md5=base64.b64encode(
         hashlib.md5(payload, usedforsecurity=False).digest()).decode(), download_url="https://example.org/dolphin.mp3")
 
     def opener(request, timeout):
@@ -145,7 +219,10 @@ def test_external_mp3_is_verified_and_cached(tmp_path):
         return io.BytesIO(payload)
 
     client = sanctsound.SanctSoundClient(tmp_path, "dolphin_calls", opener=opener)
-    assert client._download(clip).read_bytes() == payload
+    path = client._download(clip)
+    assert path.read_bytes() == payload
+    assert not client._valid_audio(path, dict(clip, duration_seconds=4.99))
+    assert not client._valid_audio(path, dict(clip, duration_seconds=None))
     client._download(clip)
     assert calls == [clip["download_url"]]
 

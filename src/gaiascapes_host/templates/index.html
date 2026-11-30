@@ -12,6 +12,10 @@
   <link rel="icon" href="/static/gaia-scape-icon.png?v={{ version }}" type="image/png">
 </head>
 <body data-local-playback="{{ 'true' if local_playback else 'false' }}">
+  {% set background_choices = (mammal_labels.items() | list) + [("birdsong", "Birdsong"), ("frog_calls", "Frog Calls"), ("whale_song", "Whale Song"), ("dolphin_calls", "Dolphin Calls"), ("ocean_swell", "Ocean Swells"), ("storm_potential", "Storm Outlook"), ("none", "None")] %}
+  {% set event_choices = [("earthquake", "Earthquake"), ("natural_thunder", "Thunder"), ("seismic_bells", "Seismic Tone"), ("tidal_bell", "Tidal Tone"), ("none", "None")] %}
+  {% set background_names = dict(background_choices) %}
+  {% set event_names = dict(event_choices, lightning_glass="Lightning R2D2", test_tone="440 Hz Test Tone") %}
   <div class="event-pulse-layer" id="eventPulseLayer" aria-hidden="true"></div>
   <aside class="recovery-toast-stack" id="recoveryToasts" aria-live="polite" aria-label="{{ tr('Data source recovery status') }}"></aside>
   <svg id="animalLocationPointer" class="animal-location-pointer" aria-hidden="true" hidden>
@@ -36,9 +40,11 @@
       <div class="header-actions">
         <div class="view-playback-controls">
         <div class="playback-selector" role="group" aria-label="{{ tr('Gaiascapes playback') }}">
-          <button id="playButton" type="button" data-playback-action="play" aria-label="{{ tr('Play Gaiascapes') }}" title="{{ tr('Play') }}" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 4 L20 12 L7 20 Z"/></svg></button>
-          <button id="pauseButton" type="button" data-playback-action="pause" aria-label="{{ tr('Pause Gaiascapes') }}" title="{{ tr('Pause') }}" aria-pressed="true"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 4 H10 V20 H6 Z M14 4 H18 V20 H14 Z"/></svg></button>
-          <button id="nextButton" type="button" data-playback-action="next" aria-label="{{ tr('Play next recording') }}" title="{{ tr('Play next recording') }}" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 4 L16 12 L4 20 Z M17 4 H21 V20 H17 Z"/></svg></button>
+          <button id="previousButton" type="button" data-playback-action="previous" aria-label="{{ tr('Play previous recording') }}" title="{{ tr('Play previous recording') }}" disabled><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 5 L1 12 L12 19 Z M23 5 L12 12 L23 19 Z"/></svg></button>
+          <button id="playButton" type="button" data-playback-action="toggle" aria-label="{{ tr('Play Gaiascapes') }}" title="{{ tr('Play') }}">
+            <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path data-playback-icon="play" d="M7 3 L21 12 L7 21 Z"/><path data-playback-icon="pause" d="M5 3 H10 V21 H5 Z M14 3 H19 V21 H14 Z" hidden/></svg>
+          </button>
+          <button id="nextButton" type="button" data-playback-action="next" aria-label="{{ tr('Play next recording') }}" title="{{ tr('Play next recording') }}"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M1 5 L12 12 L1 19 Z M12 5 L23 12 L12 19 Z"/></svg></button>
         </div>
         <button class="settings-trigger" type="button" data-open-settings aria-label="{{ tr('Settings') }}" title="{{ tr('Settings') }}"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill-rule="evenodd" d="M19.39,8.94 L19.79,10.20 L21.85,10.26 L21.85,13.74 L19.79,13.80 L19.39,15.06 L18.78,16.24 L20.19,17.74 L17.74,20.19 L16.24,18.78 L15.06,19.39 L13.80,19.79 L13.74,21.85 L10.26,21.85 L10.20,19.79 L8.94,19.39 L7.76,18.78 L6.26,20.19 L3.81,17.74 L5.22,16.24 L4.61,15.06 L4.21,13.80 L2.15,13.74 L2.15,10.26 L4.21,10.20 L4.61,8.94 L5.22,7.76 L3.81,6.26 L6.26,3.81 L7.76,5.22 L8.94,4.61 L10.20,4.21 L10.26,2.15 L13.74,2.15 L13.80,4.21 L15.06,4.61 L16.24,5.22 L17.74,3.81 L20.19,6.26 L18.78,7.76 Z M15.5,12 a3.5,3.5 0 1,0 -7,0 a3.5,3.5 0 1,0 7,0 Z"/></svg></button>
         <span class="message playback-message" id="message" role="status"></span>
@@ -84,11 +90,35 @@
         <div class="map-legend" aria-label="{{ tr('Map marker legend') }}"><span><i class="map-legend-background"></i>{{ tr("Background") }}</span><span><i class="map-legend-event"></i>{{ tr("Event") }}</span><span><b class="map-legend-system" aria-hidden="true"></b>{{ tr("My location") }}</span></div>
         <span class="cue-count" id="cueCount">{{ tr("{count} cues", count=0) }}</span>
       </div>
-      <section class="metrics map-status" aria-label="{{ tr('Map application status') }}">
-        <article class="status-card status-card--background" data-status-card="background"><div class="status-card-heading"><span id="backgroundSoundsTitle" data-status-field="background-title">{% if instrument_slots.background == "ocean_swell" %}{{ tr("Ocean Swells") }}{% elif instrument_slots.background == "storm_potential" %}{{ tr("Storm Outlook") }}{% elif instrument_slots.background == "whale_song" %}{{ tr("Whale Song") }}{% elif instrument_slots.background == "dolphin_calls" %}{{ tr("Dolphin Calls") }}{% elif instrument_slots.background == "frog_calls" %}{{ tr("Frog Calls") }}{% elif instrument_slots.background == "birdsong" %}{{ tr("Birdsong Atlas") }}{% elif instrument_slots.background in mammal_labels %}{{ tr(mammal_labels[instrument_slots.background]) }}{% else %}{{ tr("Background Sounds") }}{% endif %}</span><div class="visibility-selector" data-status-visibility="background" role="group" aria-label="{{ tr('Background information') }}" aria-controls="statusDetails4"><label><input type="radio" name="backgroundVisibility" value="reveal" aria-controls="statusDetails4" checked><span>{{ tr("Reveal") }}</span></label><label><input type="radio" name="backgroundVisibility" value="hide" aria-controls="statusDetails4"><span>{{ tr("Hide") }}</span></label></div></div><div class="status-card-details" id="statusDetails4"><strong data-status-field="background-sound" hidden></strong><small id="backgroundSoundsStatus" data-status-field="background-location">—</small><small data-status-field="background-characteristics">{{ tr("Awaiting background") }}</small></div></article>
-        <article class="status-card status-card--event" data-status-card="event"><div class="status-card-heading"><span>{{ tr("Last Event") }}</span><div class="visibility-selector" data-status-visibility="event" role="group" aria-label="{{ tr('Last event information') }}" aria-controls="statusDetails5"><label><input type="radio" name="eventVisibility" value="reveal" aria-controls="statusDetails5" checked><span>{{ tr("Reveal") }}</span></label><label><input type="radio" name="eventVisibility" value="hide" aria-controls="statusDetails5"><span>{{ tr("Hide") }}</span></label></div></div><div class="status-card-details" id="statusDetails5"><strong id="lastEventType" data-status-field="last-event-type">—</strong><small id="lastEventTime" data-status-field="last-event-time">{{ tr("Not yet") }}</small></div></article>
-        <article class="status-card status-card--earthquake" data-status-card="earthquake"><div class="status-card-heading"><span>{{ tr("Last Earthquake Event") }}</span><div class="visibility-selector" data-status-visibility="earthquake" role="group" aria-label="{{ tr('Last earthquake information') }}" aria-controls="statusDetails6"><label><input type="radio" name="earthquakeVisibility" value="reveal" aria-controls="statusDetails6" checked><span>{{ tr("Reveal") }}</span></label><label><input type="radio" name="earthquakeVisibility" value="hide" aria-controls="statusDetails6"><span>{{ tr("Hide") }}</span></label></div></div><div class="status-card-details" id="statusDetails6"><strong id="lastEarthquakeLocation" data-status-field="last-earthquake-location">—</strong><small id="lastEarthquakeDetail" data-status-field="last-earthquake-detail">{{ tr("Not yet") }}</small></div></article>
-      </section>
+    </section>
+
+    <section class="metrics map-status" aria-label="{{ tr('Map application status') }}"{% if instrument_slots.values() | reject('equalto', 'none') | list | length == 0 %} hidden{% endif %}>
+      {% for slot in ("background", "event_1", "event_2", "event_3") %}
+      {% set is_background = slot == "background" %}
+      {% set sound = instrument_slots[slot] %}
+      {% set sound_name = (background_names if is_background else event_names)[sound] %}
+      {% set slot_name = tr("Background") if is_background else tr("Event {number}", number=loop.index0) %}
+      {% set details_id = "statusDetails-" ~ slot %}
+      <article class="status-card status-card--{{ 'background' if is_background else 'event' }}" data-status-card="{{ slot }}" data-sound="{{ sound }}"{% if not is_background %} data-event-kind="{{ event_kind_by_voice.get(sound, '') }}"{% endif %}{% if sound == "none" %} hidden{% endif %}>
+        <div class="status-card-heading">
+          <span data-status-field="sound-title">{{ tr(sound_name) }}</span>
+          <div class="visibility-selector" data-status-visibility="{{ slot }}" role="group" aria-label="{{ tr('{label} sound', label=slot_name) }}" aria-controls="{{ details_id }}">
+            <label><input type="radio" name="{{ slot }}Visibility" value="reveal" aria-controls="{{ details_id }}" checked><span>{{ tr("Reveal") }}</span></label>
+            <label><input type="radio" name="{{ slot }}Visibility" value="hide" aria-controls="{{ details_id }}"><span>{{ tr("Hide") }}</span></label>
+          </div>
+        </div>
+        <div class="status-card-details" id="{{ details_id }}">
+          {% if is_background %}
+          <strong data-status-field="background-sound" hidden></strong>
+          <small id="backgroundSoundsStatus" data-status-field="background-location">—</small>
+          <small data-status-field="background-characteristics">{{ tr("Awaiting background") }}</small>
+          {% else %}
+          <strong data-status-field="event-type">—</strong>
+          <small data-status-field="event-detail">{{ tr("Not yet") }}</small>
+          {% endif %}
+        </div>
+      </article>
+      {% endfor %}
     </section>
 
   </main>
@@ -391,11 +421,11 @@
                 <label class="volume-control" for="announcementVolume"><input id="announcementVolume" type="range" min="0" max="100" step="1" value="{{ (announcement_volume * 100) | round | int }}" aria-label="{{ tr('Announcement volume') }}"><output>{{ (announcement_volume * 100) | round | int }}%</output></label>
                 <span id="announcementStatus" role="status" aria-live="polite"></span>
               </article>
-              {{ sound_tile("Background", "background", "background", (mammal_labels.items() | list) + [("birdsong", "Birdsong"), ("frog_calls", "Frog Calls"), ("whale_song", "Whale Song"), ("dolphin_calls", "Dolphin Calls"), ("ocean_swell", "Ocean Swells"), ("storm_potential", "Storm Outlook"), ("none", "None")], "background") }}
+              {{ sound_tile("Background", "background", "background", background_choices, "background") }}
             </div>
             <div class="event-mapping-grid sound-event-grid">
               {% for number in range(1, 4) %}
-              {{ sound_tile(tr("Event {number}", number=number), "event" ~ number, "event_" ~ number, [("earthquake", "Earthquake"), ("natural_thunder", "Thunder"), ("seismic_bells", "Seismic Tone"), ("tidal_bell", "Tidal Tone"), ("none", "None")], "event") }}
+              {{ sound_tile(tr("Event {number}", number=number), "event" ~ number, "event_" ~ number, event_choices, "event") }}
               {% endfor %}
             </div>
             <label class="location-privacy-option"><input type="checkbox" id="systemLocationEnabled" {% if system_location_enabled %}checked{% endif %}> {{ tr("Show this host’s approximate location on the map") }}</label>
@@ -490,6 +520,7 @@
   </dialog>
   <script id="localeData" type="application/json">{{ locale.client_data | tojson }}</script>
   <script src="/static/localization.js?v={{ version }}"></script>
+  <script id="eventKindByVoiceData" type="application/json">{{ event_kind_by_voice | tojson }}</script>
   <script id="displaySettingsData" type="application/json">{{ display_settings | tojson }}</script>
   <script id="forecastLocationData" type="application/json">{{ {"current": forecast_location_catalogs, "defaults": default_forecast_location_catalogs} | tojson }}</script>
   <script src="/static/recording-audio.js?v={{ version }}"></script>

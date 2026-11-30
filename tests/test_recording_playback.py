@@ -254,7 +254,8 @@ const vm = require("node:vm");
 const source = fs.readFileSync(process.argv[1], "utf8");
 const context = vm.createContext({
   byId: () => ({value: "frog_calls"}),
-  updateBackgroundSoundsTitle: () => {},
+  document: {querySelector: () => ({dataset: {sound: context.backgroundSound}})},
+  backgroundSound: "frog_calls",
   updateSoundLocation: (location) => {context.location = location;},
   updateBackgroundCharacteristics: (event, text) => {context.event = event; context.text = text;},
   instrumentLabel: () => "Frog Calls",
@@ -271,6 +272,7 @@ vm.runInContext('updateBackgroundStatus(frog, {frog_calls: {state: "ready", erro
 assert.equal(context.event, context.frog);
 assert.equal(context.location.name, "New wetland");
 context.byId = (id) => ({value: id === "birdsongProvider" ? "wikimedia_commons" : "birdsong"});
+context.backgroundSound = "birdsong";
 vm.runInContext('latestBirdsongDownload = {state: "downloading", current: 12, total: 68, title: "Common Redpoll.mp3"}; updateBackgroundStatus(previous)', context);
 assert.equal(context.text, "Downloading birdsong 12/68: Common Redpoll.mp3");
 assert.equal(context.location, null);

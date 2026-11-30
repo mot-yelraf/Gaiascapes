@@ -204,6 +204,14 @@ project.
 
 ## Gaiascapes visual and audio assets
 
+### Bundled SanctSound whale recordings
+
+Twelve recordings from the NOAA/Navy SanctSound Raw Passive Acoustic Data archive
+are distributed under CC0 1.0. The catalog records the deployment credits,
+source audio URLs, and processing for each file.
+[Dataset citation and processing details](src/gaiascapes_host/recordings/README.md)
+and [NOAA license statement](https://www.fisheries.noaa.gov/inport/item/80342#accessInformation).
+
 ### Supplementary dolphin recordings
 
 The marine catalog retains per-recording source URLs, creators, license URLs,
@@ -212,7 +220,8 @@ and checksums. These source licenses apply independently of the application:
 - Sarah Marley, Christine Erbe, and Chandra Salgado Kent: Fremantle dolphin
   whistles, CC BY 4.0, <https://doi.org/10.6084/m9.figshare.5011637>.
 - Rocco De Marco and colleagues: Adriatic dolphin whistles, CC BY 4.0,
-  <https://doi.org/10.6084/m9.figshare.21621345>.
+  <https://doi.org/10.6084/m9.figshare.21621345>. The application bundles two
+  additional excerpts from <https://doi.org/10.6084/m9.figshare.21613938>.
 - Lydia Chaparro Elias and colleagues (ICM-CSIC and Associació Cetàcea):
   Catalan dolphin recordings, CC BY 4.0,
   <https://doi.org/10.5281/zenodo.15658353>.
@@ -224,9 +233,12 @@ and checksums. These source licenses apply independently of the application:
 - Monterey Bay Aquarium Research Institute: Pacific white-sided dolphin calls,
   CC BY-NC 4.0, <https://freesound.org/people/MBARI_MARS/sounds/404148/>.
 - Weijie Fu and colleagues: Xiamen dolphin whistles, CC BY 4.0,
-  <https://doi.org/10.6084/m9.figshare.29143727>. Four converted samples are
-  distributed with the application; their complete attribution, source filenames,
-  and conversion details are in `src/gaiascapes_host/recordings/README.md`.
+  <https://doi.org/10.6084/m9.figshare.29143727>. The application bundles
+  excerpts from the original field recordings.
+- NOAA/Navy SanctSound: Channel Islands, Olympic Coast, and Papahānaumokuākea dolphin
+  excerpts, CC0 1.0, <https://doi.org/10.25921/saca-sp25>.
+
+[Bundled dolphin excerpts and processing details](src/gaiascapes_host/recordings/README.md).
 
 CC BY-NC recordings are restricted to noncommercial use. Freesound MP3 previews
 retain their source licenses. Conversion to a browser-compatible format does

@@ -1,12 +1,12 @@
 <h1 align="center">Gaiascapes User Guide</h1>
 
-![Pacific-centered map with a staged Redpoll image, its recording-location pointer, Play/Pause/Next controls, and status tiles](docs/images/user-guide/03-map.png)
+![Pacific-centered map with the current playback controls and status tiles after pausing a humpback whale recording](docs/images/user-guide/03-map.png)
 
 This guide explains the controls in Gaiascapes. Installation and system setup are covered separately in the [README](README.md).
 
 Peace Hill Studios hope you find the app fun and educational with soothing background sounds.
 
-The Sound Sources, Display, Map View options, and map magnifier screenshots were captured on 22 November 2026 using a temporary installation. The other screenshots are from 29 October 2026. Source and sound selections illustrate example setups. The mobile images show Safari’s 390 × 844 responsive viewport.
+The opening map and Whale Song settings screenshots were captured on 30 November 2026 using temporary installations. The Sound Sources, Display, Map View options, and map magnifier screenshots were captured on 22 November 2026. The remaining screenshots date from 29 October 2026 and may show earlier controls. Source and sound selections illustrate example setups. The mobile images show Safari’s 390 × 844 responsive viewport.
 
 ## Map View
 
@@ -14,7 +14,7 @@ The map is always visible in the main window, with the themed animation behind i
 
 The legend distinguishes background locations, event locations, and **My location**. Moving the pointer over the map displays coordinates. The system-location marker, when available, shows the host’s approximate location derived from its public IP address. Background locations come from **Sound Locations**; the host location can seed location 1 for Xeno-canto Birdsong and Storm Outlook at startup (see [Location privacy](#location-privacy)).
 
-The main view is the map, with the animated themed background behind it. Use the **Play / Pause / Next** control strip beside the title. Playback status and errors appear beside the controls. Open Settings with the **gear (⚙)** in its themed pill, centered beneath the playback strip. Settings contains **Sound Sources**, **Sound Choices**, **Sound Locations**, **Display**, and finally **Event History**. The version appears above the Settings heading.
+The main view is the map, with the animated themed background behind it. Use the **Previous**, **Play/Pause**, and **Next** controls beside the title. Playback status and errors appear beside the controls. Open Settings with the **gear (⚙)** in its themed pill, centered beneath the playback strip. Settings contains **Sound Sources**, **Sound Choices**, **Sound Locations**, **Display**, and finally **Event History**. The version appears above the Settings heading.
 
 ### Map magnifier
 
@@ -37,9 +37,10 @@ For synthesized backgrounds or event voices, the host’s SuperCollider renderer
 ### Playback controls
 
 Playback uses continuous sound: new event voices play over a rotating background.
-**Play** starts or resumes the soundscape; **Pause** pauses it while enabled feeds
-continue collecting observations. **Next** advances to the next animal recording
-and plays it automatically. Capture/replay remains available through the API;
+The center **Play/Pause** button starts or pauses the soundscape while enabled feeds
+continue collecting observations. **Previous** plays the prior animal recording
+when one is available in the current session. **Next** plays the following recording
+automatically. Capture/replay remains available through the API;
 the UI has no mode selector or replay controls.
 
 Ocean Swells and Storm Outlook normally advance to another background location approximately every **23 seconds**. Wildlife recordings use their audio length instead. Network searches and downloads can take longer. Wildlife recordings are archived audio, even while the app is in Continuous mode.
@@ -50,15 +51,9 @@ Wikimedia Commons Birdsong, Xeno-canto Birdsong, Frog Calls, Whale Song, and Dol
 
 ### Status tiles
 
-Three separate status tiles appear below the map. On desktop they sit side by side along the bottom; on mobile they stack vertically:
+The map shows a tile for each sound selected in **Sound Choices**, in the order **Background**, **Event 1**, **Event 2**, and **Event 3**. Each heading shows the selected sound, such as **Dolphin Calls** or **Thunder**. Choices set to **None** have no tile. On desktop, the row uses nearly the full window width. Up to four tiles fit across, and each tile keeps its size as choices change. The group stays centered, and on mobile the tiles stack.
 
-| Card | Meaning |
-| --- | --- |
-| **Background** | Uses the selected sound’s name, such as Birdsong Atlas or Frog Calls. Shows the most recent matching location and its measurements or recording attribution. It also reports recording searches and lookup failures. |
-| **Last Event** | The most recently presented event type and time. |
-| **Last Earthquake Event** | The latest available earthquake location and details, including captured observations. |
-
-A dash or **Not yet** means there is no matching event to display yet. A previous event can remain visible after playback stops; it is not evidence that sound is still playing.
+The background tile shows the current location, recording credits or forecast measurements, and any lookup progress or errors. Event tiles show the latest matching observation. Earthquake tiles can show a captured observation before a sound plays. **Not yet** means there is no matching event to show.
 
 ## Saving settings
 
@@ -341,8 +336,8 @@ These tabs list verified archive sites, not movable search centers. Use **Includ
 
 | Catalog | Available sites and regions |
 | --- | --- |
-| **Whale Song** | **19 sites**, with 59 recordings: California, Hawaiian Islands, Olympic Coast, Gray’s Reef, Papahānaumokuākea, and Stellwagen Bank. |
-| **Dolphin Calls** | **19 sites**, with 30 recordings: the original 11 NOAA sites plus Australia, Italy, Spain, Portugal, Brazil, Mexico, China, and MBARI MARS. |
+| **Whale Song** | **19 sites**, with 29 natural-speed recordings of at least 11 seconds across California, the Hawaiian Islands, the Olympic Coast, Gray’s Reef, Papahānaumokuākea, and Stellwagen Bank. |
+| **Dolphin Calls** | **19 sites**, with 32 recordings of at least five seconds from 11 NOAA sites and archives in Australia, Italy, Spain, Portugal, Brazil, Mexico, China, and the MBARI MARS observatory. |
 
 ![Dolphin Calls’ selectable hydrophone sites](docs/images/user-guide/10-dolphin-locations.png)
 
@@ -428,11 +423,11 @@ Open **Settings → Event History**, the last menu option, to inspect recent act
 
 ## Mobile and iPhone Home Screen
 
-On narrow screens, the playback controls and gear remain stacked and centered below the title. The status tiles stack beneath the main content. Scroll down to see all three tiles when they extend below the screen.
+On narrow screens, the playback controls and gear remain stacked and centered below the title. The status tiles stack beneath the main content. Scroll down to see any tiles that extend below the screen.
 
-![Narrow-screen map with the playback controls, staged animal image, and Pacific-centered map](docs/images/user-guide/16-mobile-map.png)
+![Narrow-screen map with the playback controls and Pacific-centered map](docs/images/user-guide/16-mobile-map.png)
 
-![The same narrow-screen page scrolled down to its three stacked status tiles](docs/images/user-guide/22-mobile-status.png)
+![The same narrow-screen page scrolled down to its stacked sound tiles](docs/images/user-guide/22-mobile-status.png)
 
 In Settings, the section buttons move above the content. The listening button is in the Sound Choices heading. Units, Announce Background, Background, and the event tiles stack below it. Scroll inside the settings content to reach the lower controls. The **×** remains in the dialog header and **Save settings** in its footer.
 
@@ -496,7 +491,7 @@ in Sound Choices, save, and prepare the next round with Next.
 
 ### Game controls
 
-Use the Play, Pause, and Next icons beside the title to control the continuous
+Use the Previous, Play/Pause, and Next icons beside the title to control the continuous
 soundscape. Device listening remains a separate setting.
 
 Each status tile has a **Reveal / Hide** selector beside its title. Reveal is the
@@ -556,10 +551,14 @@ for details.
 
 ## Screenshot image credit
 
-The Redpoll photograph in the refreshed map, mobile, and quiz screenshots is
+The Redpoll photograph in the mobile and quiz screenshots is
 [Carduelis flammea CT6](https://commons.wikimedia.org/wiki/File:Carduelis_flammea_CT6.jpg)
 by [Cephas](https://commons.wikimedia.org/wiki/User:Cephas), used under
 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
 It is scaled and cropped by the application’s image card. The photograph retains
 its license. The photograph’s location is separate from the recording location
 shown on the map; the screenshot uses the Commons recording selected by Next.
+
+The README screenshot shows a humpback whale photograph by Robert Schwemmer
+of NOAA. The photograph is in the public domain.
+[Image credit](https://commons.wikimedia.org/wiki/File:Humpback_whale_breaching.PNG).

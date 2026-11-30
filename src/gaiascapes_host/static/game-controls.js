@@ -1,44 +1,55 @@
 /* Session playback and per-tile answer visibility, shared by both views. */
 (() => {
-  const buttons = Array.from(document.querySelectorAll("[data-playback-action]"));
+  const buttons = document.querySelectorAll("[data-playback-action]");
+  const toggle = document.getElementById("playButton");
+  const previous = document.getElementById("previousButton");
+  const playIcon = toggle.querySelector('[data-playback-icon="play"]');
+  const pauseIcon = toggle.querySelector('[data-playback-icon="pause"]');
   const status = document.getElementById("playbackControlStatus");
   let playing = false;
-  let pending = "";
+  let canGoBack = false;
+  let pending = false;
 
   function refresh() {
-    const selected = pending || (playing ? "play" : "pause");
+    toggle.setAttribute("aria-label", uiText(playing ? "Pause Gaiascapes" : "Play Gaiascapes"));
+    toggle.title = uiText(playing ? "Pause" : "Play");
+    playIcon.toggleAttribute("hidden", playing);
+    pauseIcon.toggleAttribute("hidden", !playing);
+    previous.disabled = !canGoBack;
     buttons.forEach(button => {
-      button.disabled = Boolean(pending);
-      button.setAttribute("aria-pressed", String(button.dataset.playbackAction === selected));
+      button.setAttribute("aria-disabled", String(pending || button.disabled));
     });
   }
   globalThis.gaiascapesControls = {
-    setPlaying(active) {
+    setPlaying(active, previousAvailable) {
       playing = Boolean(active);
+      canGoBack = Boolean(previousAvailable);
       refresh();
     },
     showError(detail) { status.textContent = detail; },
   };
   buttons.forEach(button => button.addEventListener("click", async () => {
-    if (pending) return;
-    pending = button.dataset.playbackAction;
+    if (pending || button.disabled) return;
+    const action = button.dataset.playbackAction;
+    pending = true;
     status.textContent = "";
     refresh();
     try {
-      if (pending === "pause") await stopPlayback();
+      if (action === "toggle" && playing) await stopPlayback();
       else {
-        const next = pending === "next";
-        if (next) status.textContent = uiText("Loading next recording…");
-        if (await startPlayback(next)) status.textContent = "";
+        if (action === "next") status.textContent = uiText("Loading next recording…");
+        if (action === "previous") status.textContent = uiText("Loading previous recording…");
+        if (await startPlayback(action === "toggle" ? null : action)) status.textContent = "";
       }
     } catch (error) {
       status.textContent = error.message;
       await updateStatus();
     } finally {
-      pending = "";
+      pending = false;
       refresh();
     }
   }));
+  refresh();
 
   const selectors = Array.from(document.querySelectorAll("[data-status-visibility]"));
   selectors.forEach((selector) => {
