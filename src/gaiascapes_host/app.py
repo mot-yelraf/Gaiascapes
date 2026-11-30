@@ -73,7 +73,7 @@ def create_app(
     whale_song_client=None,
     dolphin_calls_client=None,
 ) -> FastAPI:
-    """Create an isolated application, optionally disabling network polling."""
+    """Create an application, optionally disabling automatic provider lookups."""
     runtime_data = Path(data_dir) if data_dir is not None else resolve_data_dir()
     runtime_data.mkdir(parents=True, exist_ok=True)
     for kind in ("birdsong", "frog_calls", *MARINE_KINDS, *MAMMAL_KINDS):
@@ -94,6 +94,7 @@ def create_app(
         frog_calls_client=frog_calls_client,
         whale_song_client=whale_song_client,
         dolphin_calls_client=dolphin_calls_client,
+        prefetch_recordings=auto_capture,
     )
     announcements = AnnouncementRenderer(runtime_data)
     announcement_lock = asyncio.Lock()

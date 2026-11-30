@@ -1611,14 +1611,18 @@ def test_replay_cue_count_reflects_independent_matching_slots(tmp_path):
     assert result["cue_count"] == 2
 
 
-def test_event_2_preview_adds_selected_voice_to_history(tmp_path):
+def test_tidal_tone_preview_matches_live_and_replayed_turns(tmp_path):
     app = create_app(tmp_path, auto_capture=False, usgs_client=FakeUsgs())
-    app.state.service.renderer.play = lambda cue, instrument=None: True
+    service = app.state.service
+    app.state.config.event_instruments["event_2"] = "tidal_bell"
+    app.state.config.instrument_volumes["event_2"] = 0.5
+    rendered = []
+    service.renderer.play = lambda cue, instrument: rendered.append((cue, instrument))
 
     with TestClient(app) as client:
         response = client.post(
             "/api/instruments/preview",
-            json={"kind": "tide_turn", "instrument": "tidal_bell"},
+            json={"instrument": "tidal_bell", "volume": 0.5, "output_channel": "event_2"},
         )
         history = client.get("/api/events").json()["events"]
         count = client.get("/api/status").json()["history"]["event_count"]
@@ -1627,6 +1631,25 @@ def test_event_2_preview_adds_selected_voice_to_history(tmp_path):
     assert count == 1
     assert history[0]["kind"] == "tide_turn"
     assert history[0]["instrument"] == "tidal_bell"
+
+    event = GaiaEvent(
+        "open_meteo_marine", "low-tide", "tide_turn", time.time(),
+        latitude=-45, longitude=165, strength=0.2, traits={"tide_state": "low"},
+    )
+
+    async def play_turn():
+        service.playback.start()
+        assert await service._play_live_event(event) == 1
+        await service.player.start((ScoreCue(0, event, pitch=48, velocity=41, duration=0.5, pan=0.9),))
+        await asyncio.wait_for(service.player._task, timeout=1)
+
+    asyncio.run(play_turn())
+    assert len(rendered) == 3
+    for cue, instrument in rendered:
+        assert instrument == "tidal_bell"
+        assert (cue.pitch, cue.velocity, cue.duration, cue.pan) == (50, 116, 2.4, 0.0)
+        assert (cue.gain, cue.output_channel) == (0.25, "event_2")
+    assert all(cue.event is event for cue, _ in rendered[1:])
 
 
 def test_lightning_glass_preview_stays_out_of_history_and_event_sounds(tmp_path):
