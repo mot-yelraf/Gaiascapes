@@ -173,7 +173,8 @@ def test_web_app_captures_and_reports_status(tmp_path):
         assert re.findall(r'<option value="([^"]+)"', event_3_markup) == expected_event_choices
         assert '<option value="none" selected' in event_3_markup
         assert "Lightning R2D2" not in home.text
-        assert home.text.count("Thunder") == 3
+        assert sum(markup.count(">Thunder</option>") for markup in
+                   (event_1_markup, event_2_markup, event_3_markup)) == 3
         assert "440 Hz Test Tone" not in home.text
         assert home.text.index('id="backgroundInstrument"') < home.text.index('id="event1Instrument"')
         assert home.text.count("data-sound-picker") == 5
@@ -218,22 +219,15 @@ def test_web_app_captures_and_reports_status(tmp_path):
         assert 'id="captureButton"' not in home.text
         assert 'id="refreshButton"' not in home.text
         assert 'id="backgroundSoundsStatus"' in home.text
-        assert 'id="lastEventType"' in home.text
-        assert 'id="lastEventTime"' in home.text
-        assert 'id="lastEarthquakeLocation"' in home.text
-        assert 'id="lastEarthquakeDetail"' in home.text
-        assert 'id="backgroundSoundsTitle" data-status-field="background-title">Birdsong Atlas</span>' in home.text
+        assert 'data-status-card="background" data-sound="birdsong">' in home.text
+        assert 'data-status-card="event_1" data-sound="earthquake" data-event-kind="earthquake">' in home.text
+        assert 'data-status-card="event_2" data-sound="natural_thunder" data-event-kind="lightning_flash">' in home.text
+        assert 'data-status-card="event_3" data-sound="none" data-event-kind="" hidden>' in home.text
+        assert 'data-status-field="sound-title">Birdsong</span>' in home.text
+        assert 'data-status-field="sound-title">Earthquake</span>' in home.text
+        assert 'data-status-field="sound-title">Thunder</span>' in home.text
         assert home.text.count('data-status-field="background-location"') == 1
         assert home.text.count('data-status-field="background-characteristics"') == 1
-        assert home.text.count('data-status-field="last-event-type"') == 1
-        assert home.text.count('data-status-field="last-event-time"') == 1
-        assert home.text.count('data-status-field="last-earthquake-location"') == 1
-        assert home.text.count('data-status-field="last-earthquake-detail"') == 1
-        assert home.text.count(">Last Event</span>") == 1
-        assert home.text.count(">Last Earthquake Event</span>") == 1
-        assert home.text.count('class="status-card status-card--background"') == 1
-        assert home.text.count('class="status-card status-card--event"') == 1
-        assert home.text.count('class="status-card status-card--earthquake"') == 1
         assert 'aria-label="Map application status"' in home.text
         assert "Open-Meteo Storm Outlook" in home.text
         assert '<option value="storm_potential" >Storm Outlook</option>' in home.text
@@ -306,7 +300,7 @@ def test_web_app_captures_and_reports_status(tmp_path):
         assert "earthquake-magnitude-pill" in script
         assert 'return uiText("Lightning R2D2")' in script
         assert 'return uiText("Thunder")' in script
-        assert "updateBackgroundStatus(null)" in script
+        assert "updateSoundChoiceCards(status.live.instrument_slots)" in script
         stylesheet = client.get("/static/app.css").text
         assert ".storm-cape--weak" in stylesheet
         assert ".storm-cape--strong" in stylesheet
@@ -320,7 +314,7 @@ def test_web_app_captures_and_reports_status(tmp_path):
         assert ".earthquake-magnitude--great" in stylesheet
         assert ".status-card--background { --status-accent: #6ab5bd; }" in stylesheet
         assert ".status-card--event { --status-accent: #e5aa2b; }" in stylesheet
-        assert ".status-card--earthquake { --status-accent: #b98258; }" in stylesheet
+        assert '.status-card--event[data-event-kind="earthquake"] { --status-accent: #b98258; }' in stylesheet
         assert ".metrics small.forecast-characteristics," in stylesheet
         assert ".metrics small.lightning-characteristics," in stylesheet
         assert ".metrics small.earthquake-characteristics" in stylesheet
@@ -981,23 +975,32 @@ def test_event_history_publishes_background_only_when_visited_and_changed(tmp_pa
     assert status["cues"]["latest_background_location"]["name"] == "Bundoran"
     assert status["cues"]["latest_background_event"]["event_id"] == "bundoran-swell-same"
     assert status["cues"]["latest_event"]["event_id"] == "later-flash"
+    assert status["cues"]["latest_lightning_event"]["event_id"] == "later-flash"
     assert status["cues"]["latest_earthquake_event"]["event_id"] == "later-quake"
     cues = asyncio.run(app.state.service.emitted_cues(after=0))["cues"]
     assert [cue["history_updated"] for cue in cues[:2]] == [True, False]
 
 
-def test_status_restores_latest_earthquake_without_an_emitted_cue(tmp_path):
+def test_status_retains_captured_earthquake_with_event_sounds_disabled(tmp_path):
     app = create_app(tmp_path, auto_capture=False, usgs_client=FakeUsgs())
-    assert app.state.service._emitted_cues.maxlen == 10000
+    service = app.state.service
+    assert service._emitted_cues.maxlen == 10000
+    slots = {"background": "dolphin_calls", "event_1": "none", "event_2": "none", "event_3": "none"}
+    service.apply_audio_settings(["usgs"], slots)
+    service.playback.start()
     quake = GaiaEvent(
         "usgs", "retained-quake", "earthquake", 1234,
         latitude=12.3, longitude=45.6,
         traits={"place": "Retained Ridge", "magnitude": 4.2},
     )
-    app.state.service.store.add_events((quake,))
+    service.store.add_events((quake,))
+    service.renderer.play = lambda *_args: pytest.fail("Disabled event must not reach the renderer")
 
-    status = asyncio.run(app.state.service.status())
+    assert asyncio.run(service._play_live_event(quake)) == 0
+    status = asyncio.run(service.status())
 
+    assert status["live"]["instrument_slots"] == slots
+    assert status["cues"]["latest_event"] is None
     assert status["cues"]["latest_earthquake_event"]["event_id"] == "retained-quake"
 
 
@@ -1057,7 +1060,7 @@ def test_audio_settings_persist_and_update_live_renderer(tmp_path, monkeypatch):
         "event_3": "none",
         "background": "storm_potential",
     }
-    assert 'id="backgroundSoundsTitle" data-status-field="background-title">Storm Outlook</span>' in home.text
+    assert 'data-status-field="sound-title">Storm Outlook</span>' in home.text
     assert response.json()["units"] == "imperial"
     assert response.json()["instrument_volumes"] == {
         "event_1": 0.8,

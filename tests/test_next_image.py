@@ -46,6 +46,13 @@ def test_next_stages_recording_and_resume_plays_it_once(tmp_path, mode):
     asyncio.run(svc.play_next_ambient_layers())
     assert fetched == [0,1,2]
     assert played == ['1','2']
+    response = client.post('/api/recordings/previous-image')
+    assert response.status_code == 200
+    assert response.json()['event']['event_id'] == '1'
+    asyncio.run(svc.play_next_ambient_layers())
+    asyncio.run(svc.play_next_ambient_layers())
+    assert fetched == [0,1,2]
+    assert played == ['1','2','1','2']
 
 
 def test_next_rejects_nonrecorded_background(tmp_path):
@@ -66,6 +73,7 @@ def test_next_with_play_emits_the_selected_recording_once(tmp_path, mode):
     app = create_app(tmp_path, auto_capture=False)
     with TestClient(app) as client:
         after = 0
+        visited = []
         for expected_cursor in (1, 2):
             response = client.post("/api/recordings/next-image?play=true")
             assert response.status_code == 200, response.text
@@ -75,6 +83,21 @@ def test_next_with_play_emits_the_selected_recording_once(tmp_path, mode):
             assert cue["event"] == event
             assert cue["recording_rotation"]
             assert app.state.service._ambient_cursors["canine_calls"] == expected_cursor
-            assert client.get("/api/status").json()["live"]["running"]
+            live = client.get("/api/status").json()["live"]
+            assert live["running"]
+            assert live["previous_recording_available"] == (expected_cursor == 2)
+            visited.append(event)
             after = cue["sequence"]
+        response = client.post("/api/recordings/previous-image?play=true")
+        assert response.status_code == 200
+        assert response.json()["event"] == visited[0]
+        cue, = client.get("/api/cues", params={"after": after}).json()["cues"]
+        assert cue["event"] == visited[0]
+        assert client.post("/api/recordings/previous-image?play=true").status_code == 422
+        live = client.get("/api/status").json()["live"]
+        assert live["running"]
+        assert not live["previous_recording_available"]
+        response = client.post("/api/recordings/next-image?play=true")
+        assert response.json()["event"] == visited[1]
+        assert app.state.service._ambient_cursors["canine_calls"] == 2
         assert AppConfig.load(config_path).live_mode == "continuous"

@@ -415,6 +415,20 @@ def test_legacy_complete_marine_catalogs_expand_without_changing_custom_selectio
     assert config.dolphin_calls_regions == ["fk03", "hi04"]
 
 
+def test_saved_whale_sites_are_preserved_when_catalog_clips_change(tmp_path):
+    path = tmp_path / "config.json"
+    selected = ["hi01", "gr01", "oc03", "ci04"]
+    original = {"config_revision": 8, "whale_song_regions": selected, "dolphin_calls_regions": ["gr01"]}
+    path.write_text(json.dumps(original))
+
+    config = AppConfig.load(path)
+
+    assert config.config_revision == 8
+    assert config.whale_song_regions == selected
+    assert config.dolphin_calls_regions == ["gr01"]
+    assert json.loads(path.read_text()) == original
+
+
 def test_new_sound_defaults_and_saved_choices_are_preserved(tmp_path):
     config = AppConfig.load(tmp_path / 'config.json')
     assert config.enabled_sources == ['usgs', 'open_meteo_marine', 'open_meteo_storm', 'noaa_glm']

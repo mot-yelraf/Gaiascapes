@@ -24,6 +24,7 @@ from .config import (
     AppConfig,
     BACKGROUND_INSTRUMENT_OPTIONS,
     DISPLAY_CHOICES,
+    EVENT_KIND_BY_VOICE,
     EVENT_VOICE_OPTIONS,
     default_forecast_locations,
     default_birdsong_locations,
@@ -201,6 +202,7 @@ def create_app(
             announcement_volume=config.announcement_volume,
             announcement_voices={INTERFACE_VOICE: "Use system setting", **ANNOUNCEMENT_VOICES},
             instrument_slots=config.instrument_slots(),
+            event_kind_by_voice=EVENT_KIND_BY_VOICE,
             instrument_volumes=config.volume_slots(),
             lightning_sample_rate=config.lightning_sample_rate,
             whale_song_enabled=config.whale_song_enabled,
@@ -446,11 +448,9 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    @app.post("/api/recordings/next-image")
-    async def next_recording_image(play: bool = False):
-        """Stage the next animal and optionally start its playback."""
+    async def step_recording_image(play: bool, *, previous: bool = False):
         try:
-            event = await service.next_recording_image()
+            event = await service.next_recording_image(previous=previous)
             if play:
                 await start_live_playback()
             return {"event": event}
@@ -458,6 +458,16 @@ def create_app(
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except (OSError, RuntimeError, asyncio.TimeoutError) as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    @app.post("/api/recordings/next-image")
+    async def next_recording_image(play: bool = False):
+        """Stage the next animal and optionally start its playback."""
+        return await step_recording_image(play)
+
+    @app.post("/api/recordings/previous-image")
+    async def previous_recording_image(play: bool = False):
+        """Stage the previous animal and optionally start its playback."""
+        return await step_recording_image(play, previous=True)
 
     @app.post("/api/recordings/progress")
     async def recording_progress(request: Request):

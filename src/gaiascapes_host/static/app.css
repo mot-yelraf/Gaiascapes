@@ -73,29 +73,30 @@ h2 { font-family: Georgia, serif; font-weight: 400; font-size: 1.45rem; }
 .view-option { padding: 7px 13px; border: 0; border-radius: 999px; color: var(--muted); background: transparent; font-size: .78rem; font-weight: 700; }
 .view-option:hover { border-color: transparent; color: var(--ink); background: rgba(255,255,255,.04); }
 .view-option.is-active { color: #132014; background: var(--moss); }
-.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; gap: 12px; margin: 22px 0 0; }
+.metrics { --tile-gap: 12px; display: flex; justify-content: center; width: 100%; gap: var(--tile-gap); margin: 22px 0 0; }
 /* Reserve recording-detail space even while a source is loading or idle. */
-.metrics article { min-width: 0; height: 12rem; overflow-y: auto; padding: 20px; border: 1px solid var(--line); border-radius: 12px; text-align: center; background: #111b17; }
+.metrics article { flex: 0 0 calc((100% - 3 * var(--tile-gap)) / 4); min-width: 0; height: 12rem; overflow-y: auto; padding: 20px; border: 1px solid var(--line); border-radius: 12px; text-align: center; background: #111b17; }
 .metrics span { display: block; margin-bottom: 8px; color: var(--muted); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; }
 .metrics strong { display: block; overflow: hidden; font-size: clamp(.95rem, 1.6vw, 1.1rem); font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .metrics strong[hidden] { display: none; }
+.metrics .status-card--event strong { white-space: normal; overflow-wrap: anywhere; }
 .metrics small { display: block; min-height: 1.2em; margin-top: 8px; overflow: hidden; color: var(--muted); font-size: .76rem; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .metrics [data-status-field="background-characteristics"] { white-space: normal; overflow-wrap: anywhere; }
 .status-card--background { --status-accent: #6ab5bd; }
 .metrics .recording-description { display: flex; align-items: baseline; justify-content: center; gap: .5em; max-width: 100%; margin-bottom: 0; font-size: inherit; letter-spacing: normal; text-transform: none; }
-.recording-description a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recording-description > :first-child { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
 .metrics .recording-countdown { flex: none; margin-bottom: 0; color: var(--status-accent); font-size: inherit; font-variant-numeric: tabular-nums; letter-spacing: normal; text-transform: none; }
 .metrics .recording-countdown[hidden] { display: none; }
 .metrics .recording-attribution { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .status-card--event { --status-accent: #e5aa2b; }
-.status-card--earthquake { --status-accent: #b98258; }
+.status-card--event[data-event-kind="earthquake"] { --status-accent: #b98258; }
 .status-card-heading > span, .status-card-details > strong, .status-card-details > small,
 .status-card .forecast-characteristics-details,
 .status-card .lightning-characteristics-location,
 .status-card .earthquake-characteristics-location { color: var(--status-accent); }
-.status-card--earthquake .status-card-heading > span,
-.status-card--earthquake .status-card-details > strong,
-.status-card--earthquake .earthquake-characteristics-location {
+.status-card--event[data-event-kind="earthquake"] .status-card-heading > span,
+.status-card--event[data-event-kind="earthquake"] .status-card-details > strong,
+.status-card--event[data-event-kind="earthquake"] .earthquake-characteristics-location {
   -webkit-text-stroke: .25px rgba(255,255,255,.72);
   paint-order: stroke fill;
   text-shadow: 0 0 1px rgba(255,255,255,.85);
@@ -443,7 +444,8 @@ button.quiet { padding: 7px 10px; color: var(--muted); background: transparent; 
 
 @media (max-width: 800px) {
   main { padding-top: 28px; }
-  .metrics { grid-template-columns: minmax(0, 1fr); }
+  .metrics { flex-direction: column; }
+  .metrics article { flex-basis: auto; }
   header { align-items: flex-start; }
   .header-actions { flex: 0 0 auto; }
   .map-heading, .map-stage { width: 100%; }
@@ -547,16 +549,15 @@ button.quiet { padding: 7px 10px; color: var(--muted); background: transparent; 
 /* Status text identifies the sound independently of the chosen background theme. */
 [data-theme] .status-card--background { --status-accent: #286579; }
 [data-theme] .status-card--event { --status-accent: var(--muted); }
-[data-theme] .status-card--earthquake,
 [data-theme] .status-card--event[data-event-kind="earthquake"] { --status-accent: #82452a; }
 [data-theme] .status-card--event[data-event-kind="lightning_flash"] { --status-accent: #806000; }
 [data-theme] .status-card--event[data-event-kind="tide_turn"] { --status-accent: #244d68; }
 [data-theme] .stream-panel { border-radius: 22px; background: var(--panel); }
 [data-theme] .mode-note { border-radius: 10px; background: var(--surface); }
 [data-theme] .workspace-tab.is-active::after { box-shadow: none; }
-[data-theme] .status-card--earthquake .status-card-heading > span,
-[data-theme] .status-card--earthquake .status-card-details > strong,
-[data-theme] .status-card--earthquake .earthquake-characteristics-location { -webkit-text-stroke: 0; text-shadow: none; }
+[data-theme] .status-card--event[data-event-kind="earthquake"] .status-card-heading > span,
+[data-theme] .status-card--event[data-event-kind="earthquake"] .status-card-details > strong,
+[data-theme] .status-card--event[data-event-kind="earthquake"] .earthquake-characteristics-location { -webkit-text-stroke: 0; text-shadow: none; }
 [data-theme] .settings-dialog { border-color: var(--line); border-radius: 22px; background: var(--panel); }
 [data-theme] .modal-header { background: var(--surface); }
 [data-theme] .settings-menu, [data-theme] .modal-footer { background: var(--surface); }
@@ -607,7 +608,8 @@ button.quiet { padding: 7px 10px; color: var(--muted); background: transparent; 
   #mapView .map-stage { flex: 0 1 auto; min-height: 0; aspect-ratio: 984 / 646; }
   #mapView .map-stage:has(#worldMap[data-projection="eckert_iv"]) { aspect-ratio: 984 / 508; }
   #worldMap { height: 100%; min-height: 0; }
-  #mapView .map-heading, #mapView .map-status { flex: 0 0 auto; margin-block: 0; }
+  #mapView .map-heading { flex: 0 0 auto; margin-block: 0; }
+  .map-status { align-self: center; justify-self: center; flex: 0 0 auto; width: calc(100vw - 48px); margin-block: 6px 0; }
   .map-heading { width: 100%; }
   .metrics article { height: clamp(7rem, 20dvh, 12rem); padding: 12px; }
 }
@@ -635,11 +637,12 @@ main.has-animal {
   width: min(1680px, calc(100% - 32px));
   display: grid;
   grid-template-columns: minmax(120px, 220px) minmax(0, 1180px) minmax(120px, 220px);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   column-gap: 18px;
 }
 main.has-animal > .app-header { grid-column: 2; grid-row: 1; }
 main.has-animal > [data-app-view] { grid-column: 2; grid-row: 2; min-width: 0; }
+main.has-animal > .map-status { grid-column: 1 / -1; grid-row: 3; }
 .animal-wikipedia { grid-column: 1; grid-row: 2; align-self: center; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); text-align: center; }
 .animal-wikipedia[data-hemisphere="east"] { grid-column: 3; }
 #animalImageButton { display: block; width: 100%; padding: 0; border: 0; background: transparent; }
@@ -697,10 +700,12 @@ main.has-animal > [data-app-view] { grid-column: 2; grid-row: 2; min-width: 0; }
 .announcement-source-row .muted { margin: 0; color: var(--muted); font-size: .74rem; line-height: 1.4; }
 
 .view-playback-controls { display: grid; justify-items: center; gap: 6px; }
-.playback-selector { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
-.playback-selector button { display: grid; place-items: center; padding: 5px 12px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); }
+.playback-selector { display: inline-flex; align-items: center; direction: ltr; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
+.playback-selector button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--ink); }
 .playback-selector svg { fill: currentColor; }
-.playback-selector button[aria-pressed="true"] { background: var(--moss); color: var(--panel); }
+.playback-selector [hidden] { display: none; }
+.playback-selector button:not(:disabled):not([aria-disabled="true"]):hover { background: var(--moss); color: var(--panel); }
+.playback-selector button:disabled, .playback-selector button[aria-disabled="true"] { opacity: .45; cursor: default; }
 /* Keep playback announcements available to assistive technology. */
 .playback-control-status, .playback-message { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .playback-control-status:empty { display: none; }

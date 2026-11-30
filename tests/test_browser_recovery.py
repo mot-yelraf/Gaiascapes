@@ -193,7 +193,7 @@ def test_start_unlocks_recording_context_before_network_request():
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(process.argv[1],'utf8'),order=[];
 const scope=vm.createContext({
- byId:()=>({value:'birdsong'}),
+ byId:()=>({value:'birdsong'}),uiText:text=>text,
  deviceMuted:false,localRecordingPlayback:true,deviceListening:false,RECORDED_BACKGROUNDS:['birdsong'],
  recordingNormalizer:{resume:async()=>{order.push('resume')}},
  stopRecordingPlayback:()=>{order.push('fade out')},
@@ -207,10 +207,13 @@ vm.runInContext(source.slice(source.indexOf('async function startPlayback('),
  await pending;
  assert.deepEqual(order,['resume','/api/live/start']);
  order.length=0;
- const next=vm.runInContext('startPlayback(true)',scope);
- assert.deepEqual(order,['resume']);
- await next;
- assert.deepEqual(order,['resume','fade out','/api/recordings/next-image?play=true']);
+ for (const step of ['next','previous']) {
+   const pending=vm.runInContext(`startPlayback('${step}')`,scope);
+   assert.deepEqual(order,['resume']);
+   await pending;
+   assert.deepEqual(order,['resume','fade out',`/api/recordings/${step}-image?play=true`]);
+   order.length=0;
+ }
 })().catch(e=>{console.error(e);process.exitCode=1});
 ''','app.js')
 

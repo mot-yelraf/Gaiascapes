@@ -935,8 +935,7 @@ function birdsongDownloadMessage(progress) {
 }
 
 function updateBackgroundStatus(event, recordingStatuses = {}, downloadProgress = latestBirdsongDownload) {
-  const selection = byId("backgroundInstrument")?.value || "none";
-  updateBackgroundSoundsTitle(selection);
+  const selection = document.querySelector('[data-status-card="background"]').dataset.sound;
   const downloadMessage = selection === "birdsong" && byId("birdsongProvider")?.value === "wikimedia_commons"
     ? birdsongDownloadMessage(downloadProgress) : "";
   if (downloadMessage) {
@@ -1051,18 +1050,19 @@ function lightningMeasurements(traits) {
   };
 }
 
-function renderLastEventStatus(event) {
-  document.querySelectorAll(".status-card--event").forEach((card) => {
-    card.dataset.eventKind = event?.kind || "";
-  });
+function renderLastEventStatus(event, kind = "lightning_flash") {
+  const cards = `.status-card--event[data-event-kind="${kind}"]`;
   const text = eventStatusText(event);
-  updateStatusField("last-event-type", text, text === "—" ? "" : text);
+  document.querySelectorAll(`${cards} [data-status-field="event-type"]`).forEach((element) => {
+    element.textContent = text;
+    element.title = event ? text : "";
+  });
   const locationAndTime = event
     ? `${Number(event.latitude).toFixed(2)}, ${Number(event.longitude).toFixed(2)} @ ${when(event.timestamp)}`
     : uiText("Not yet");
-  document.querySelectorAll('[data-status-field="last-event-time"]').forEach((element) => {
+  document.querySelectorAll(`${cards} [data-status-field="event-detail"]`).forEach((element) => {
     element.replaceChildren();
-    element.classList.remove("lightning-characteristics");
+    element.classList.remove("lightning-characteristics", "earthquake-characteristics");
     element.removeAttribute("aria-label");
     if (event?.kind !== "lightning_flash") {
       element.textContent = locationAndTime;
@@ -1148,10 +1148,14 @@ function updateLastEarthquakeStatus(event) {
   const location = event
     ? (displayPlace(event.traits?.place) || `${Number(event.latitude).toFixed(2)}, ${Number(event.longitude).toFixed(2)}`)
     : "—";
-  updateStatusField("last-earthquake-location", location, location === "—" ? "" : location);
-  document.querySelectorAll('[data-status-field="last-earthquake-detail"]').forEach((element) => {
+  const cards = '.status-card--event[data-event-kind="earthquake"]';
+  document.querySelectorAll(`${cards} [data-status-field="event-type"]`).forEach((element) => {
+    element.textContent = location;
+    element.title = event ? location : "";
+  });
+  document.querySelectorAll(`${cards} [data-status-field="event-detail"]`).forEach((element) => {
     element.replaceChildren();
-    element.classList.remove("earthquake-characteristics");
+    element.classList.remove("earthquake-characteristics", "lightning-characteristics");
     element.removeAttribute("aria-label");
     if (!event) {
       element.textContent = uiText("Not yet");
@@ -1173,19 +1177,32 @@ function updateLastEarthquakeStatus(event) {
   });
 }
 
-function backgroundSoundLabel(instrument) {
-  if (MAMMAL_BACKGROUNDS[instrument]) return uiText(MAMMAL_BACKGROUNDS[instrument]);
-  if (instrument === "ocean_swell") return uiText("Ocean Swells");
-  if (instrument === "storm_potential") return uiText("Storm Outlook");
-  if (instrument === "birdsong") return uiText("Birdsong Atlas");
-  if (instrument === "frog_calls") return uiText("Frog Calls");
-  if (instrument === "whale_song") return uiText("Whale Song");
-  if (instrument === "dolphin_calls") return uiText("Dolphin Calls");
-  return uiText("Background Sounds");
-}
+const statusSoundSelectors = {
+  background: "backgroundInstrument",
+  event_1: "event1Instrument",
+  event_2: "event2Instrument",
+  event_3: "event3Instrument",
+};
+const eventKindByVoice = JSON.parse(byId("eventKindByVoiceData").textContent);
 
-function updateBackgroundSoundsTitle(instrument) {
-  updateStatusField("background-title", backgroundSoundLabel(instrument));
+function updateSoundChoiceCards(slots) {
+  const row = document.querySelector(".map-status");
+  let lightningCardsChanged = false;
+  for (const [slot, sound] of Object.entries(slots)) {
+    const card = row.querySelector(`[data-status-card="${slot}"]`);
+    if (card.dataset.sound === sound) continue;
+    const option = Array.from(byId(statusSoundSelectors[slot]).options).find(item => item.value === sound);
+    card.querySelector('[data-status-field="sound-title"]').textContent =
+      option && !option.hasAttribute("data-legacy") ? option.textContent : instrumentLabel(sound);
+    card.dataset.sound = sound;
+    card.hidden = sound === "none";
+    if (slot !== "background") {
+      card.dataset.eventKind = eventKindByVoice[sound] || "";
+      lightningCardsChanged ||= card.dataset.eventKind === "lightning_flash";
+    }
+  }
+  row.hidden = Object.values(slots).every(sound => sound === "none");
+  if (lightningCardsChanged) renderLastEventStatus(displayedLightningEvent);
 }
 
 const EVENT_PALETTES = {
@@ -1283,9 +1300,11 @@ async function updateStatus() {
       if (downloadStatus.textContent !== downloadMessage) downloadStatus.textContent = downloadMessage;
       downloadStatus.hidden = !downloadMessage;
     }
+    if (status.live.instrument_slots) updateSoundChoiceCards(status.live.instrument_slots);
     const background = status.cues.forecast_announcement_event ?? status.cues.latest_background_event;
     updateBackgroundStatus(background, status.sources?.recordings, downloadProgress);
-    updateLastEventStatus(status.cues.latest_event);
+    updateLastEventStatus(status.cues.latest_lightning_event);
+    renderLastEventStatus(status.cues.latest_tide_turn_event, "tide_turn");
     updateLastEarthquakeStatus(status.cues.latest_earthquake_event);
     syncRecoveryToasts({
       ...(status.sources?.recovery ? {all_sources: status.sources.recovery} : {}),
@@ -1305,7 +1324,7 @@ async function updateStatus() {
     }
     const active = continuous && status.live.running;
     byId("cueCount").textContent = uiText("{count} cues", {count: status.live.played_count});
-    globalThis.gaiascapesControls?.setPlaying(active);
+    globalThis.gaiascapesControls?.setPlaying(active, status.live.previous_recording_available);
     if (historyChanged) await updateEvents();
   } catch (error) {
     message(error.message, true);
@@ -1345,8 +1364,10 @@ async function updateEmittedCues() {
       );
     });
     if (locationCue && !forecast) updateBackgroundStatus(locationCue.event);
-    const eventCue = payload.cues.filter((cue) => cueRole(cue) === "event").at(-1);
+    const eventCue = payload.cues.filter((cue) => cue.event?.kind === "lightning_flash").at(-1);
     if (eventCue) updateLastEventStatus(eventCue.event);
+    const tideCue = payload.cues.filter((cue) => cue.event?.kind === "tide_turn").at(-1);
+    if (tideCue) renderLastEventStatus(tideCue.event, "tide_turn");
     const earthquakeCue = payload.cues.filter((cue) => cue.event?.kind === "earthquake").at(-1);
     if (earthquakeCue) updateLastEarthquakeStatus(earthquakeCue.event);
     if (payload.cues.some((cue) => cue.history_updated !== false)) await updateEvents();
@@ -1566,17 +1587,19 @@ setInterval(() => {
   if (interrupted) recoverAfterWake();
 }, 5000);
 
-async function startPlayback(nextRecording = false) {
+async function startPlayback(recordingStep = null) {
   try {
     if (!deviceMuted && (localRecordingPlayback || deviceListening)
-        && (nextRecording || RECORDED_BACKGROUNDS.includes(byId("backgroundInstrument")?.value)
+        && (recordingStep || RECORDED_BACKGROUNDS.includes(byId("backgroundInstrument")?.value)
           || globalThis.recordingAnnouncements?.enabled())) {
       await recordingNormalizer.resume();
     }
-    const endpoint = nextRecording ? "/api/recordings/next-image?play=true" : "/api/live/start";
-    if (nextRecording) stopRecordingPlayback();
+    const endpoint = recordingStep ? `/api/recordings/${recordingStep}-image?play=true` : "/api/live/start";
+    if (recordingStep) stopRecordingPlayback();
     await request(endpoint, {method: "POST", body: "{}"});
-    message(nextRecording ? uiText("Playing next recording.") : uiText("Continuous environmental sound is running with the selected global background."));
+    if (recordingStep === "previous") message(uiText("Playing previous recording."));
+    else if (recordingStep === "next") message(uiText("Playing next recording."));
+    else message(uiText("Continuous environmental sound is running with the selected global background."));
     await updateStatus();
     return true;
   } catch (error) {
@@ -2252,10 +2275,6 @@ function initializeSettings() {
       }
     });
   });
-  byId("backgroundInstrument").addEventListener("change", (event) => {
-    updateBackgroundStatus(null);
-  });
-  updateBackgroundSoundsTitle(byId("backgroundInstrument").value);
   byId("displayUnits").addEventListener("change", () => {
     Promise.all([updateStatus(), updateEvents()]);
   });
@@ -2395,7 +2414,7 @@ function initializeSettings() {
         return;
       }
       showSettingsToast(uiText("Settings saved."));
-      await updateEvents();
+      await Promise.all([updateStatus(), updateEvents()]);
     } catch (error) {
       showSettingsToast(error.message, true);
     } finally {

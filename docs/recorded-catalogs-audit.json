@@ -557,8 +557,8 @@
           "name": "Channel Islands, California · CI02",
           "latitude": 34.08532,
           "longitude": -120.523,
-          "recording_count": 8,
-          "eligible_recordings": 8,
+          "recording_count": 3,
+          "eligible_recordings": 3,
           "samples": [
             {
               "recording_id": "SanctSound_CI02_04_humpbackwhalesong_20200225T123154Z",
@@ -587,8 +587,8 @@
           "name": "Channel Islands, California · CI04",
           "latitude": 33.84888,
           "longitude": -120.117,
-          "recording_count": 3,
-          "eligible_recordings": 3,
+          "recording_count": 1,
+          "eligible_recordings": 1,
           "samples": [
             {
               "recording_id": "SanctSound_CI04_04_humpbackwhalesong_20200213T122810Z",
@@ -598,19 +598,10 @@
               "license": "NOAA open data",
               "latitude": 33.84888,
               "longitude": -120.117
-            },
-            {
-              "recording_id": "SanctSound_CI04_04_humpbackwhale_20200225T112447Z",
-              "title": "Humpback whale calls",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/ci04/sanctsound_ci04_04_sound_clips/metadata/SanctSound_CI04_04_sound_clips-metadata.json",
-              "creator": "John Joseph; Tetyana Margolina · NOAA/Navy SanctSound",
-              "license": "NOAA open data",
-              "latitude": 33.84888,
-              "longitude": -120.117
             }
           ],
           "errors": [],
-          "status": "multiple"
+          "status": "single"
         },
         {
           "id": "hi01",
@@ -638,8 +629,8 @@
           "name": "Hawaiian Islands · HI03",
           "latitude": 21.2852,
           "longitude": -157.599983,
-          "recording_count": 4,
-          "eligible_recordings": 4,
+          "recording_count": 1,
+          "eligible_recordings": 1,
           "samples": [
             {
               "recording_id": "SanctSound_HI03_01_humpbackwhalesong_20190130T144409Z",
@@ -649,19 +640,10 @@
               "license": "NOAA open data",
               "latitude": 21.2852,
               "longitude": -157.599983
-            },
-            {
-              "recording_id": "SanctSound_HI03_01_humpbackwhaleanddolphin_20190118T024552Z",
-              "title": "Humpback whale and dolphin calls",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/hi03/sanctsound_hi03_01_sound_clips/metadata/SanctSound_HI03_01_sound_clips-metadata.json",
-              "creator": "Marc Lammers · NOAA/Navy SanctSound",
-              "license": "NOAA open data",
-              "latitude": 21.2852,
-              "longitude": -157.599983
             }
           ],
           "errors": [],
-          "status": "multiple"
+          "status": "single"
         },
         {
           "id": "hi05",
@@ -689,8 +671,8 @@
           "name": "Olympic Coast, Washington · OC02",
           "latitude": 48.4905,
           "longitude": -125.0039,
-          "recording_count": 8,
-          "eligible_recordings": 8,
+          "recording_count": 3,
+          "eligible_recordings": 3,
           "samples": [
             {
               "recording_id": "SanctSound_OC02_03_humpbackwhalesong_20191206T025614Z",
@@ -702,9 +684,9 @@
               "longitude": -125.0039
             },
             {
-              "recording_id": "SanctSound_OC02_03_humpbackwhalesong_20200105T230643Z",
-              "title": "Humpback whale song",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/oc02/sanctsound_oc02_03_sound_clips/metadata/SanctSound_OC02_03_sound_clips-metadata.json",
+              "recording_id": "SanctSound_OC02_02_humpbackwhale_20191024T074335Z",
+              "title": "Humpback whale calls",
+              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/oc02/sanctsound_oc02_02_sound_clips/metadata/SanctSound_OC02_02_sound_clips-metadata.json",
               "creator": "John Joseph; Tetyana Margolina · NOAA/Navy SanctSound",
               "license": "NOAA open data",
               "latitude": 48.4905,
@@ -719,21 +701,21 @@
           "name": "Channel Islands, California · CI05",
           "latitude": 34.0178,
           "longitude": -119.317,
-          "recording_count": 3,
-          "eligible_recordings": 3,
+          "recording_count": 2,
+          "eligible_recordings": 2,
           "samples": [
             {
-              "recording_id": "SanctSound_CI05_03_bluewhale_20190926T230959Z",
-              "title": "Blue whale calls",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/ci05/sanctsound_ci05_03_sound_clips/metadata/SanctSound_CI05_03_sound_clips-metadata.json",
+              "recording_id": "SanctSound_CI05_04_20191227T112706Z_excerpt",
+              "title": "Humpback whale song",
+              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/audio/ci05/sanctsound_ci05_04/metadata/SanctSound_CI05_04.json",
               "creator": "John Joseph; Tetyana Margolina · NOAA/Navy SanctSound",
-              "license": "NOAA open data",
+              "license": "CC0 1.0",
               "latitude": 34.0178,
               "longitude": -119.317
             },
             {
-              "recording_id": "SanctSound_CI05_04_finwhale_20191228T134133Z",
-              "title": "Fin whale calls",
+              "recording_id": "SanctSound_CI05_04_humpbackwhale_20191227T124223Z",
+              "title": "Humpback whale calls",
               "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/ci05/sanctsound_ci05_04_sound_clips/metadata/SanctSound_CI05_04_sound_clips-metadata.json",
               "creator": "John Joseph; Tetyana Margolina · NOAA/Navy SanctSound",
               "license": "NOAA open data",
@@ -753,11 +735,11 @@
           "eligible_recordings": 1,
           "samples": [
             {
-              "recording_id": "SanctSound_GR01_01_northatlanticrightwhale_20181227T060148Z",
+              "recording_id": "SanctSound_GR01_01_20181227T060147Z_excerpt",
               "title": "North Atlantic right whale calls",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/gr01/sanctsound_gr01_01_sound_clips/metadata/SanctSound_GR01_01_sound_clips-metadata.json",
-              "creator": "Timothy Rowell; Jenni Stanley; Kim Roberson · NOAA/Navy SanctSound",
-              "license": "NOAA open data",
+              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/audio/gr01/sanctsound_gr01_01/metadata/SanctSound_GR01_01.json",
+              "creator": "Jenni Stanley; Kim Roberson; Timothy Rowell · NOAA/Navy SanctSound",
+              "license": "CC0 1.0",
               "latitude": 31.396417,
               "longitude": -80.8904
             }
@@ -774,11 +756,11 @@
           "eligible_recordings": 1,
           "samples": [
             {
-              "recording_id": "SanctSound_HI04_02_humpbackwhaleanddolphin_20200129T175046Z",
+              "recording_id": "SanctSound_HI04_02_20200129T175046Z_excerpt",
               "title": "Humpback whale and dolphin calls",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/hi04/sanctsound_hi04_02_sound_clips/metadata/SanctSound_HI04_02_sound_clips-metadata.json",
-              "creator": "Eden Zang; Anke Kuegler · NOAA/Navy SanctSound",
-              "license": "NOAA open data",
+              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/audio/hi04/sanctsound_hi04_02/metadata/SanctSound_HI04_02.json",
+              "creator": "Anke Kuegler; Eden Zang · NOAA/Navy SanctSound",
+              "license": "CC0 1.0",
               "latitude": 22.26347,
               "longitude": -159.58639
             }
@@ -789,28 +771,28 @@
         {
           "id": "mb01",
           "name": "Monterey Bay, California · MB01",
-          "latitude": 36.798,
-          "longitude": -121.976,
-          "recording_count": 8,
-          "eligible_recordings": 8,
+          "latitude": 36.7977,
+          "longitude": -121.9757,
+          "recording_count": 3,
+          "eligible_recordings": 3,
           "samples": [
             {
-              "recording_id": "SanctSound_MB01_01_bluewhale_20181123T203257Z",
-              "title": "Blue whale calls",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/mb01/sanctsound_mb01_01_sound_clips/metadata/SanctSound_MB01_01_sound_clips-metadata.json",
-              "creator": "John Joseph · NOAA/Navy SanctSound",
-              "license": "NOAA open data",
-              "latitude": 36.798,
-              "longitude": -121.976
+              "recording_id": "SanctSound_MB01_05_20200423T054609Z_excerpt",
+              "title": "Humpback whale song",
+              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/audio/mb01/sanctsound_mb01_05/metadata/SanctSound_MB01_05.json",
+              "creator": "John Joseph; Tetyana Margolina · NOAA/Navy SanctSound",
+              "license": "CC0 1.0",
+              "latitude": 36.7977,
+              "longitude": -121.9757
             },
             {
-              "recording_id": "SanctSound_MB01_04_bluewhaleAcall_20200124T031012Z",
-              "title": "Blue whale A call",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/mb01/sanctsound_mb01_04_sound_clips/metadata/SanctSound_MB01_04_sound_clips-metadata.json",
-              "creator": "John Joseph · NOAA/Navy SanctSound",
-              "license": "NOAA open data",
-              "latitude": 36.798,
-              "longitude": -121.976
+              "recording_id": "SanctSound_MB01_05_20200426T063705Z_excerpt",
+              "title": "Humpback whale calls",
+              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/audio/mb01/sanctsound_mb01_05/metadata/SanctSound_MB01_05.json",
+              "creator": "John Joseph; Tetyana Margolina · NOAA/Navy SanctSound",
+              "license": "CC0 1.0",
+              "latitude": 36.7977,
+              "longitude": -121.9757
             }
           ],
           "errors": [],
@@ -821,8 +803,8 @@
           "name": "Monterey Bay, California · MB02",
           "latitude": 36.648,
           "longitude": -121.9084,
-          "recording_count": 6,
-          "eligible_recordings": 6,
+          "recording_count": 2,
+          "eligible_recordings": 2,
           "samples": [
             {
               "recording_id": "SanctSound_MB02_01_humpbackwhale_20181118T115929Z",
@@ -870,19 +852,19 @@
         {
           "id": "oc01",
           "name": "Olympic Coast, Washington · OC01",
-          "latitude": 48.3938,
-          "longitude": -124.62067,
+          "latitude": 48.3941,
+          "longitude": -124.653,
           "recording_count": 1,
           "eligible_recordings": 1,
           "samples": [
             {
-              "recording_id": "SanctSound_OC01_03_humbackwhalesong_20191107T001444Z",
+              "recording_id": "SanctSound_OC01_03_20191107T001418Z_excerpt",
               "title": "Humpback whale song",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/oc01/sanctsound_oc01_03_sound_clips/metadata/SanctSound_OC01_03_sound_clips-metadata.json",
+              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/audio/oc01/sanctsound_oc01_03/metadata/SanctSound_OC01_03.json",
               "creator": "John Joseph; Tetyana Margolina · NOAA/Navy SanctSound",
-              "license": "NOAA open data",
-              "latitude": 48.3938,
-              "longitude": -124.62067
+              "license": "CC0 1.0",
+              "latitude": 48.3941,
+              "longitude": -124.653
             }
           ],
           "errors": [],
@@ -893,30 +875,21 @@
           "name": "Olympic Coast, Washington · OC03",
           "latitude": 47.3179,
           "longitude": -124.4166,
-          "recording_count": 2,
-          "eligible_recordings": 2,
+          "recording_count": 1,
+          "eligible_recordings": 1,
           "samples": [
             {
-              "recording_id": "SanctSound_OC03_02_humpbackwhale_20191104T151853Z",
+              "recording_id": "SanctSound_OC03_02_20191104T151829Z_excerpt",
               "title": "Humpback whale calls",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/oc03/sanctsound_oc03_02_sound_clips/metadata/SanctSound_OC03_02_sound_clips-metadata.json",
+              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/audio/oc03/sanctsound_oc03_02/metadata/SanctSound_OC03_02.json",
               "creator": "John Joseph; Tetyana Margolina · NOAA/Navy SanctSound",
-              "license": "NOAA open data",
-              "latitude": 47.3179,
-              "longitude": -124.4166
-            },
-            {
-              "recording_id": "SanctSound_OC03_02_killerwhale_20191128T091339Z",
-              "title": "Killer whale calls",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/oc03/sanctsound_oc03_02_sound_clips/metadata/SanctSound_OC03_02_sound_clips-metadata.json",
-              "creator": "John Joseph; Tetyana Margolina · NOAA/Navy SanctSound",
-              "license": "NOAA open data",
+              "license": "CC0 1.0",
               "latitude": 47.3179,
               "longitude": -124.4166
             }
           ],
           "errors": [],
-          "status": "multiple"
+          "status": "single"
         },
         {
           "id": "pm02",
@@ -944,21 +917,30 @@
           "name": "Papahānaumokuākea, Hawaiʻi · PM05",
           "latitude": 24.81682,
           "longitude": -168.13411,
-          "recording_count": 1,
-          "eligible_recordings": 1,
+          "recording_count": 2,
+          "eligible_recordings": 2,
           "samples": [
             {
-              "recording_id": "SanctSound_PM05_01_minkewhale_20200226T113612Z",
-              "title": "Minke whale calls",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/pm05/sanctsound_pm05_01_sound_clips/metadata/SanctSound_PM05_01_sound_clips-metadata.json",
+              "recording_id": "SanctSound_PM05_01_20200425T211032Z_excerpt",
+              "title": "Humpback whale song",
+              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/audio/pm05/sanctsound_pm05_01/metadata/SanctSound_PM05_01.json",
               "creator": "Marc Lammers; Eden Zang; Anke Kuegler · NOAA/Navy SanctSound",
-              "license": "NOAA open data",
+              "license": "CC0 1.0",
+              "latitude": 24.81682,
+              "longitude": -168.13411
+            },
+            {
+              "recording_id": "SanctSound_PM05_01_20200423T030632Z_excerpt",
+              "title": "Humpback whale song",
+              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/audio/pm05/sanctsound_pm05_01/metadata/SanctSound_PM05_01.json",
+              "creator": "Marc Lammers; Eden Zang; Anke Kuegler · NOAA/Navy SanctSound",
+              "license": "CC0 1.0",
               "latitude": 24.81682,
               "longitude": -168.13411
             }
           ],
           "errors": [],
-          "status": "single"
+          "status": "multiple"
         },
         {
           "id": "sb01",
@@ -969,11 +951,11 @@
           "eligible_recordings": 1,
           "samples": [
             {
-              "recording_id": "SanctSound_SB01_01_northatlanticrightwhale_20181120T090303Z",
+              "recording_id": "SanctSound_SB01_01_20181120T090259Z_excerpt",
               "title": "North Atlantic right whale calls",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/sb01/sanctsound_sb01_01_sound_clips/metadata/SanctSound_SB01_01_sound_clips-metadata.json",
-              "creator": "Jenni Stanley; Timothy Rowell · NOAA/Navy SanctSound",
-              "license": "NOAA open data",
+              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/audio/sb01/sanctsound_sb01_01/metadata/SanctSound_SB01_01.json",
+              "creator": "Jenni Stanley; Paul Caiger; Timothy Rowell · NOAA/Navy SanctSound",
+              "license": "CC0 1.0",
               "latitude": 42.436838,
               "longitude": -70.546958
             }
@@ -984,58 +966,49 @@
         {
           "id": "sb02",
           "name": "Stellwagen Bank, Massachusetts · SB02",
-          "latitude": 42.4713583,
-          "longitude": -70.2427633,
-          "recording_count": 2,
-          "eligible_recordings": 2,
+          "latitude": 42.47083,
+          "longitude": -70.24229,
+          "recording_count": 1,
+          "eligible_recordings": 1,
           "samples": [
             {
-              "recording_id": "SanctSound_SB02_03_seiwhale_20190402T203828Z",
-              "title": "Sei whale calls",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/sb02/sanctsound_sb02_03_sound_clips/metadata/SanctSound_SB02_03_sound_clips-metadata.json",
-              "creator": "Jenni Stanley; Timothy Rowell · NOAA/Navy SanctSound",
-              "license": "NOAA open data",
-              "latitude": 42.4713583,
-              "longitude": -70.2427633
-            },
-            {
-              "recording_id": "SanctSound_SB02_06_blueandfinwhales_20191025T050452Z",
-              "title": "Blue and fin whale calls",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/sb02/sanctsound_sb02_06_sound_clips/metadata/SanctSound_SB02_06_sound_clips-metadata.json",
-              "creator": "Timothy Rowell; Jenni Stanley · NOAA/Navy SanctSound",
-              "license": "NOAA open data",
-              "latitude": 42.47096,
-              "longitude": -70.24231
+              "recording_id": "SanctSound_SB02_12_20201022T053344Z_excerpt",
+              "title": "Humpback whale calls",
+              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/audio/sb02/sanctsound_sb02_12/metadata/SanctSound_SB02_12.json",
+              "creator": "Timothy Rowell · NOAA/Navy SanctSound",
+              "license": "CC0 1.0",
+              "latitude": 42.47083,
+              "longitude": -70.24229
             }
           ],
           "errors": [],
-          "status": "multiple"
+          "status": "single"
         },
         {
           "id": "sb03",
           "name": "Stellwagen Bank, Massachusetts · SB03",
-          "latitude": 42.25542,
-          "longitude": -70.17901,
-          "recording_count": 6,
-          "eligible_recordings": 6,
+          "latitude": 42.25551,
+          "longitude": -70.17906,
+          "recording_count": 2,
+          "eligible_recordings": 2,
           "samples": [
             {
-              "recording_id": "SanctSound_SB03_04_humpbackwhale_20190623T004507Z",
-              "title": "Humpback whale calls",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/sb03/sanctsound_sb03_04_sound_clips/metadata/SanctSound_SB03_04_sound_clips-metadata.json",
+              "recording_id": "SanctSound_SB03_05_20190909T213108Z_excerpt",
+              "title": "Humpback whale song",
+              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/audio/sb03/sanctsound_sb03_05/metadata/SanctSound_SB03_05.json",
               "creator": "Jenni Stanley; Timothy Rowell · NOAA/Navy SanctSound",
-              "license": "NOAA open data",
-              "latitude": 42.25542,
-              "longitude": -70.17901
-            },
-            {
-              "recording_id": "SanctSound_SB03_05_finwhale_20190923T074930Z",
-              "title": "Fin whale calls",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/sb03/sanctsound_sb03_05_sound_clips/metadata/SanctSound_SB03_05_sound_clips-metadata.json",
-              "creator": "Jenni Stanley; Timothy Rowell · NOAA/Navy SanctSound",
-              "license": "NOAA open data",
+              "license": "CC0 1.0",
               "latitude": 42.25551,
               "longitude": -70.17906
+            },
+            {
+              "recording_id": "SanctSound_SB03_09_humpackwhale_20200430T014300Z",
+              "title": "Humpback whale calls",
+              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/sb03/sanctsound_sb03_09_sound_clips/metadata/SanctSound_SB03_09_sound_clips-metadata.json",
+              "creator": "Timothy Rowell · NOAA/Navy SanctSound",
+              "license": "NOAA open data",
+              "latitude": 42.25499,
+              "longitude": -70.17908
             }
           ],
           "errors": [],
@@ -1044,17 +1017,20 @@
       ],
       "location_count": 19,
       "single_recording_locations": [
+        "Channel Islands, California · CI04",
         "Hawaiian Islands · HI01",
+        "Hawaiian Islands · HI03",
         "Hawaiian Islands · HI05",
         "Gray’s Reef, Georgia · GR01",
         "Hawaiian Islands · HI04",
         "Monterey Bay, California · MB03",
         "Olympic Coast, Washington · OC01",
+        "Olympic Coast, Washington · OC03",
         "Papahānaumokuākea, Hawaiʻi · PM02",
-        "Papahānaumokuākea, Hawaiʻi · PM05",
-        "Stellwagen Bank, Massachusetts · SB01"
+        "Stellwagen Bank, Massachusetts · SB01",
+        "Stellwagen Bank, Massachusetts · SB02"
       ],
-      "checked_at": "2026-09-12T12:41:41.989592+00:00"
+      "checked_at": "2026-11-30T13:45:38.072585+00:00"
     },
     {
       "kind": "dolphin_calls",
@@ -1086,8 +1062,8 @@
           "name": "Channel Islands, California · CI04",
           "latitude": 33.8489,
           "longitude": -120.1171,
-          "recording_count": 1,
-          "eligible_recordings": 1,
+          "recording_count": 2,
+          "eligible_recordings": 2,
           "samples": [
             {
               "recording_id": "SanctSound_CI04_05_dolphins_20200921T232749Z",
@@ -1097,10 +1073,19 @@
               "license": "NOAA open data",
               "latitude": 33.8489,
               "longitude": -120.1171
+            },
+            {
+              "recording_id": "SanctSound_CI04_05_20200921T232518Z_dolphin_excerpt",
+              "title": "Dolphin vocalizations",
+              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/audio/ci04/sanctsound_ci04_05/metadata/SanctSound_CI04_05.json",
+              "creator": "John Joseph; Tetyana Margolina · NOAA/Navy SanctSound",
+              "license": "CC0 1.0",
+              "latitude": 33.8489,
+              "longitude": -120.1171
             }
           ],
           "errors": [],
-          "status": "single"
+          "status": "multiple"
         },
         {
           "id": "fk03",
@@ -1219,19 +1204,19 @@
         {
           "id": "oc02",
           "name": "Olympic Coast, Washington · OC02",
-          "latitude": 48.4904,
-          "longitude": -125.0038,
+          "latitude": 48.4905,
+          "longitude": -125.0039,
           "recording_count": 1,
           "eligible_recordings": 1,
           "samples": [
             {
-              "recording_id": "SanctSound_OC02_01_dolphin_20190322T074217Z",
+              "recording_id": "SanctSound_OC02_02_20190807T162501Z_dolphin_excerpt",
               "title": "Dolphin vocalizations",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/oc02/sanctsound_oc02_01_sound_clips/metadata/SanctSound_OC02_01_sound_clips-metadata.json",
-              "creator": "John Joseph · NOAA/Navy SanctSound",
-              "license": "NOAA open data",
-              "latitude": 48.4904,
-              "longitude": -125.0038
+              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/audio/oc02/sanctsound_oc02_02/metadata/SanctSound_OC02_02.json",
+              "creator": "John Joseph; Tetyana Margolina · NOAA/Navy SanctSound",
+              "license": "CC0 1.0",
+              "latitude": 48.4905,
+              "longitude": -125.0039
             }
           ],
           "errors": [],
@@ -1242,21 +1227,30 @@
           "name": "Papahānaumokuākea, Hawaiʻi · PM01",
           "latitude": 22.66151,
           "longitude": -161.04086,
-          "recording_count": 1,
-          "eligible_recordings": 1,
+          "recording_count": 2,
+          "eligible_recordings": 2,
           "samples": [
             {
-              "recording_id": "SanctSound_PM01_01_dolphin_20200517T003927Z",
+              "recording_id": "SanctSound_PM01_01_20200517T005155Z_dolphin_excerpt",
               "title": "Dolphin vocalizations",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/pm01/sanctsound_pm01_01_sound_clips/metadata/SanctSound_PM01_01_sound_clips-metadata.json",
+              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/audio/pm01/sanctsound_pm01_01/metadata/SanctSound_PM01_01.json",
               "creator": "Marc Lammers; Eden Zang; Anke Kuegler · NOAA/Navy SanctSound",
-              "license": "NOAA open data",
+              "license": "CC0 1.0",
+              "latitude": 22.66151,
+              "longitude": -161.04086
+            },
+            {
+              "recording_id": "SanctSound_PM01_01_20200517T004602Z_dolphin_excerpt",
+              "title": "Dolphin vocalizations",
+              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/audio/pm01/sanctsound_pm01_01/metadata/SanctSound_PM01_01.json",
+              "creator": "Marc Lammers; Eden Zang; Anke Kuegler · NOAA/Navy SanctSound",
+              "license": "CC0 1.0",
               "latitude": 22.66151,
               "longitude": -161.04086
             }
           ],
           "errors": [],
-          "status": "single"
+          "status": "multiple"
         },
         {
           "id": "pm05",
@@ -1267,11 +1261,11 @@
           "eligible_recordings": 1,
           "samples": [
             {
-              "recording_id": "SanctSound_PM05_01_dolphin_20200519T160612Z",
+              "recording_id": "SanctSound_PM05_01_20200519T160628Z_dolphin_excerpt",
               "title": "Dolphin vocalizations",
-              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/products/sound_clips/pm05/sanctsound_pm05_01_sound_clips/metadata/SanctSound_PM05_01_sound_clips-metadata.json",
+              "source_url": "https://storage.googleapis.com/noaa-passive-bioacoustic/sanctsound/audio/pm05/sanctsound_pm05_01/metadata/SanctSound_PM05_01.json",
               "creator": "Marc Lammers; Eden Zang; Anke Kuegler · NOAA/Navy SanctSound",
-              "license": "NOAA open data",
+              "license": "CC0 1.0",
               "latitude": 24.81682,
               "longitude": -168.13411
             }
@@ -1302,14 +1296,14 @@
         },
         {
           "id": "fremantle",
-          "name": "Fremantle Inner Harbour, Australia · FREMANTLE",
+          "name": "Fremantle Inner Harbour, Australia",
           "latitude": -32.042,
           "longitude": 115.7528,
-          "recording_count": 4,
-          "eligible_recordings": 4,
+          "recording_count": 5,
+          "eligible_recordings": 5,
           "samples": [
             {
-              "recording_id": "Figshare_8445704_Wh_0021",
+              "recording_id": "Figshare_8445728_Wh_0029",
               "title": "Indo-Pacific bottlenose dolphin whistle",
               "source_url": "https://figshare.com/articles/dataset/Underwater_recordings_of_the_whistles_of_bottlenose_dolphins_in_Fremantle_Inner_Harbour_Western_Australia/5011637",
               "creator": "Sarah Marley; Christine Erbe; Chandra Salgado Kent",
@@ -1318,7 +1312,7 @@
               "longitude": 115.7528
             },
             {
-              "recording_id": "Figshare_8446151_Wh_0159",
+              "recording_id": "Figshare_8445737_Wh_0032",
               "title": "Indo-Pacific bottlenose dolphin whistle",
               "source_url": "https://figshare.com/articles/dataset/Underwater_recordings_of_the_whistles_of_bottlenose_dolphins_in_Fremantle_Inner_Harbour_Western_Australia/5011637",
               "creator": "Sarah Marley; Christine Erbe; Chandra Salgado Kent",
@@ -1332,7 +1326,7 @@
         },
         {
           "id": "adriatic",
-          "name": "Adriatic Sea off Ancona, Italy · ADRIATIC",
+          "name": "Adriatic Sea off Ancona, Italy",
           "latitude": 44.15685,
           "longitude": 13.51085,
           "recording_count": 4,
@@ -1362,7 +1356,7 @@
         },
         {
           "id": "catalonia",
-          "name": "Vilanova i la Geltrú, Spain · CATALONIA",
+          "name": "Vilanova i la Geltrú, Spain",
           "latitude": 41.14,
           "longitude": 1.75,
           "recording_count": 2,
@@ -1392,7 +1386,7 @@
         },
         {
           "id": "tefe",
-          "name": "Rio Tefé, Amazonas, Brazil · TEFE",
+          "name": "Rio Tefé, Amazonas, Brazil",
           "latitude": -3.611388888888889,
           "longitude": -64.96333333333334,
           "recording_count": 1,
@@ -1413,7 +1407,7 @@
         },
         {
           "id": "portugal",
-          "name": "Atlantic Ocean off Portugal · PORTUGAL",
+          "name": "Atlantic Ocean off Portugal",
           "latitude": 40.55,
           "longitude": -9.756,
           "recording_count": 1,
@@ -1434,7 +1428,7 @@
         },
         {
           "id": "mbari-mars",
-          "name": "MBARI MARS, Monterey Bay, California · MBARI-MARS",
+          "name": "MBARI MARS, Monterey Bay, California",
           "latitude": 36.71,
           "longitude": -122.186,
           "recording_count": 1,
@@ -1455,7 +1449,7 @@
         },
         {
           "id": "punta-allen",
-          "name": "Punta Allen, Quintana Roo, Mexico · PUNTA-ALLEN",
+          "name": "Punta Allen, Quintana Roo, Mexico",
           "latitude": 19.772519125144523,
           "longitude": -87.45803833007812,
           "recording_count": 1,
@@ -1476,29 +1470,29 @@
         },
         {
           "id": "xiamen",
-          "name": "Xiamen Bay, China · XIAMEN",
-          "latitude": 24.40797,
-          "longitude": 117.99167,
-          "recording_count": 4,
-          "eligible_recordings": 4,
+          "name": "Xiamen Bay, China",
+          "latitude": 24.43161,
+          "longitude": 118.09245,
+          "recording_count": 3,
+          "eligible_recordings": 3,
           "samples": [
             {
-              "recording_id": "Xiamen_dolphin_whistle_006",
+              "recording_id": "Xiamen_dolphin_19_0122s",
               "title": "Indo-Pacific humpback dolphin whistle",
               "source_url": "https://springernature.figshare.com/articles/dataset/Acoustic_recordings_of_underwater_vocalizations_of_Indo-Pacific_humpback_dolphins_in_Xiamen_Bay_China/29143727",
               "creator": "Zhongchang Song; Weijie Fu; Xuming Peng; Fuxing Wu; Fei Zhang; Chuang Zhang; Wenjie Xiang; Yu Zhang",
               "license": "CC BY 4.0",
-              "latitude": 24.40797,
-              "longitude": 117.99167
+              "latitude": 24.43161,
+              "longitude": 118.09245
             },
             {
-              "recording_id": "Xiamen_dolphin_whistle_070",
+              "recording_id": "Xiamen_dolphin_14_0403s",
               "title": "Indo-Pacific humpback dolphin whistle",
               "source_url": "https://springernature.figshare.com/articles/dataset/Acoustic_recordings_of_underwater_vocalizations_of_Indo-Pacific_humpback_dolphins_in_Xiamen_Bay_China/29143727",
               "creator": "Zhongchang Song; Weijie Fu; Xuming Peng; Fuxing Wu; Fei Zhang; Chuang Zhang; Wenjie Xiang; Yu Zhang",
               "license": "CC BY 4.0",
-              "latitude": 24.41663,
-              "longitude": 118.13788
+              "latitude": 24.45934,
+              "longitude": 118.06743
             }
           ],
           "errors": [],
@@ -1508,21 +1502,19 @@
       "location_count": 19,
       "single_recording_locations": [
         "Channel Islands, California · CI01",
-        "Channel Islands, California · CI04",
         "Florida Keys, Florida · FK03",
         "Gray’s Reef, Georgia · GR01",
         "Hawaiian Islands · HI03",
         "Monterey Bay, California · MB02",
         "Olympic Coast, Washington · OC02",
-        "Papahānaumokuākea, Hawaiʻi · PM01",
         "Papahānaumokuākea, Hawaiʻi · PM05",
         "Stellwagen Bank, Massachusetts · SB03",
-        "Rio Tefé, Amazonas, Brazil · TEFE",
-        "Atlantic Ocean off Portugal · PORTUGAL",
-        "MBARI MARS, Monterey Bay, California · MBARI-MARS",
-        "Punta Allen, Quintana Roo, Mexico · PUNTA-ALLEN"
+        "Rio Tefé, Amazonas, Brazil",
+        "Atlantic Ocean off Portugal",
+        "MBARI MARS, Monterey Bay, California",
+        "Punta Allen, Quintana Roo, Mexico"
       ],
-      "checked_at": "2026-09-12T12:41:41.989592+00:00"
+      "checked_at": "2026-11-30T14:57:38.987678+00:00"
     },
     {
       "kind": "birdsong",
