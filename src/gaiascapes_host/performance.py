@@ -15,12 +15,15 @@ from .contracts import Renderer
 from .playback import render_call
 
 
-def cue_with_gain(cue, gain: float, output_channel: str = "preview"):
-    """Apply the squared slider curve independently of musical velocity."""
+def cue_with_gain(cue, gain: float, output_channel: str = "preview", *, instrument=None):
+    """Apply voice settings and the squared volume curve to a cue."""
     gain = max(0.0, min(1.0, float(gain)))
+    pitch, velocity, duration, pan = cue.pitch, cue.velocity, cue.duration, cue.pan
+    if instrument == "tidal_bell":
+        pitch, velocity, duration, pan = 50, 116, 2.4, 0.0
     return ScoreCue(
-        cue.offset, cue.event, cue.pitch, cue.velocity,
-        duration=cue.duration, pan=cue.pan,
+        cue.offset, cue.event, pitch, velocity,
+        duration=duration, pan=pan,
         gain=gain ** 2, output_channel=output_channel,
     )
 
@@ -80,7 +83,7 @@ class PerformancePlayer:
                 if delay > 0:
                     await asyncio.sleep(delay)
                 for instrument, gain, channel in self._voices(cue):
-                    rendered_cue = cue_with_gain(cue, gain, channel)
+                    rendered_cue = cue_with_gain(cue, gain, channel, instrument=instrument)
                     rendered = await render_call(
                         self.renderer.play, rendered_cue, instrument
                     )

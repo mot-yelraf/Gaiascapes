@@ -47,6 +47,8 @@ Ocean Swells and Storm Outlook normally advance to another background location a
 
 For **Birdsong, Frog Calls, Whale Song, and Dolphin Calls**, each location visit plays one complete recording once. Short recordings do not loop, and long recordings are not cut off after 23 seconds. The player requests the next location during the final **three seconds**, or final **10%** of a short clip, and fades between recordings while the outgoing clip finishes. A first-time download can leave a gap between clips. Keep a browser opened locally on the host, or the host’s desktop player, open for the recording rotation to advance. A remote listening browser does not advance that rotation. **Preview** remains an eight-second sample; **Pause** or changing the background can interrupt a recording.
 
+Saving a new recorded Background choice starts caching its next archive recording, even while playback is paused. During playback, Gaiascapes prepares one recording ahead for the selected background. A slow search or download can still leave a gap.
+
 Wikimedia Commons Birdsong, Xeno-canto Birdsong, Frog Calls, Whale Song, and Dolphin Calls each have **19 default locations**. Mammal collections use their smaller, fixed site lists. The first pass plays the first available recording at each location. The next pass plays the second recording at each location, and later passes continue through each location's list before wrapping. A location with one verified recording repeats it on each pass. Marine playback follows the included subset when you exclude sites.
 
 ### Status tiles
@@ -288,7 +290,7 @@ Each slot offers the same choices. Slot numbers do not restrict which source it 
 | **Earthquake** | USGS earthquake observations, rendered as a low-frequency earthquake sound. |
 | **Seismic Tone** | USGS earthquake observations, rendered as a tonal voice. |
 | **Thunder** | Observed lightning from enabled NOAA GOES GLM, EUMETSAT MTG, or KMA sources. |
-| **Tidal Tone** | Modeled tide-turn events from Open-Meteo surf & tides. |
+| **Tidal Tone** | A 2.4-second centered chime at modeled tide turns from Open-Meteo surf & tides. It uses the same sound as Preview. The Event slot volume controls its level. |
 
 Selecting the same sound in multiple event slots creates multiple voices for matching events, each with its own volume. It does not select different geographic regions for those slots.
 
@@ -371,9 +373,9 @@ Indonesian voice. The announcement settings report that voice fallback.
 
 ### Theme
 
-Open **Settings → Display** and choose **Earth** (light brown), **Wind** (light yellow), **Fire** (light red), or **Ocean** (light blue). The palette applies to the main view and dialogs immediately, and a **Theme applied.** notification confirms the change.
+Open **Settings → Display** and choose **Earth** (light brown), **Wind** (light yellow), **Fire** (light red), or **Water** (light blue). The palette applies to the main view and dialogs immediately, and a **Theme applied.** notification confirms the change.
 
-![Display settings with Background selected under Animations, Spiral selected as the Paint Shape, and controls for Projection Model and Map View](docs/images/user-guide/13-display.png)
+![Display settings with the Water theme and Paint background animation selected](docs/images/user-guide/13-display.png)
 
 Theme previews immediately. Click **Save settings** to store it in this installation’s `data/config.json`; it is restored when the desktop app restarts or a browser reconnects.
 

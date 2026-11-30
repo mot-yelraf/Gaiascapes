@@ -63,6 +63,49 @@ def test_next_rejects_nonrecorded_background(tmp_path):
     assert 'animal recording background' in response.json()['detail']
 
 
+@pytest.mark.parametrize("kind", ["birdsong", "frog_calls", "dolphin_calls"])
+def test_saved_recording_background_caches_one_clip_ahead(tmp_path, kind):
+    config_path = tmp_path / "config.json"
+    slots = {"background": "none", "event_1": "none", "event_2": "none", "event_3": "none"}
+    AppConfig(osc_enabled=False, system_location_enabled=False, xeno_canto_api_key="test",
+              event_instruments=slots).save(config_path)
+    svc = create_app(tmp_path).state.service
+    setattr(svc, kind, SimpleNamespace(location_count=3))
+    fetched = asyncio.Queue()
+
+    async def fetch(client, index):
+        fetched.put_nowait(index)
+        return GaiaEvent("archive", str(index), kind, 1)
+
+    svc._fetch_recording = fetch
+
+    async def scenario():
+        try:
+            await svc.update_settings({"event_instruments": dict(slots, background=kind)}, config_path)
+            assert await asyncio.wait_for(fetched.get(), 1) == 0
+            assert fetched.empty()
+            assert svc._ambient_cursors[kind] == 0
+            assert not svc._emitted_cues
+            svc.playback.start()
+            assert await svc.play_next_ambient_layers() == (kind,)
+            first = svc._emitted_cues[-1]
+            assert first["event"]["event_id"] == "0"
+            assert await asyncio.wait_for(fetched.get(), 1) == 1
+            assert fetched.empty()
+            assert svc._ambient_cursors[kind] == 1
+            assert svc.advance_recording(first["sequence"])
+            assert await svc.play_next_ambient_layers() == (kind,)
+            assert svc._emitted_cues[-1]["event"]["event_id"] == "1"
+            assert await asyncio.wait_for(fetched.get(), 1) == 2
+            assert fetched.empty()
+            await svc.update_settings({"event_instruments": slots}, config_path)
+            assert svc._recording_prefetch is None
+        finally:
+            await svc.stop()
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize("mode", ["continuous", "capture"])
 def test_next_with_play_emits_the_selected_recording_once(tmp_path, mode):
     config_path = tmp_path / "config.json"

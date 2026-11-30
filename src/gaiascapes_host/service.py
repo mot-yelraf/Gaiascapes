@@ -122,6 +122,15 @@ class _RecordingHistory:
         return None
 
 
+@dataclass
+class _RecordingPrefetch:
+    """Hold one native catalog visit while its audio is loaded into the cache."""
+
+    client: object
+    index: int
+    task: asyncio.Task
+
+
 class GaiascapesService:
     """Coordinate provider polling without coupling it to HTTP routes."""
 
@@ -138,6 +147,8 @@ class GaiascapesService:
         frog_calls_client=None,
         whale_song_client=None,
         dolphin_calls_client=None,
+        *,
+        prefetch_recordings=True,
     ):
         self.config = config
         self.data_dir = Path(data_dir)
@@ -220,6 +231,8 @@ class GaiascapesService:
         }
         self._location_orders = {}
         self._staged_recording = None
+        self._prefetch_recordings = prefetch_recordings
+        self._recording_prefetch: _RecordingPrefetch | None = None
         self._recording_status = {
             kind: {"state": "idle", "error": ""}
             for kind in ("birdsong", "frog_calls", *MARINE_KINDS, *MAMMAL_KINDS)
@@ -551,6 +564,8 @@ class GaiascapesService:
         """Stop provider polling and drain playback tasks."""
         await self.polling.stop()
         await self.stop_continuous()
+        if pending := self._discard_recording_prefetch():
+            await asyncio.gather(pending, return_exceptions=True)
         await self.player.stop()
 
     def _capture_clients(self) -> dict[str, EventProvider]:
@@ -994,6 +1009,7 @@ class GaiascapesService:
             self.config._user_recording_kinds = {entry["kind"] for entry in self.user_recordings.entries}
             previous_volumes = dict(self.config.instrument_volumes)
             previous_background = self.config.instrument_slots()["background"]
+            previous_order = self.config.sound_location_order
             candidate = settings_candidate(self.config, changes)
             await persist_settings(candidate, path)
             pruned = 0
@@ -1023,7 +1039,10 @@ class GaiascapesService:
                         await self.stop_continuous()
                 selected_background = self.config.instrument_slots()["background"]
                 if (previous_background != selected_background
-                        or selected_background in changed_kinds):
+                        or selected_background in changed_kinds
+                        or previous_order != self.config.sound_location_order):
+                    self._discard_recording_prefetch()
+                    self._prepare_next_recording(selected_background)
                     self._recording_advance.set()
             except Exception as exc:
                 self.continuous_last_error = f"Settings saved, but runtime update failed: {exc}"
@@ -1090,7 +1109,7 @@ class GaiascapesService:
             duration=preview_duration, pan=0.0,
         )
         volume = _preview_volume(volume)
-        cue = cue_with_gain(cue, volume, output_channel)
+        cue = cue_with_gain(cue, volume, output_channel, instrument=instrument)
         rendered = await asyncio.to_thread(self.renderer.play, cue, instrument)
         if rendered is not False:
             if kind in {"earthquake", "tide_turn", "lightning_flash"}:
@@ -1219,6 +1238,8 @@ class GaiascapesService:
             raise ValueError("Unsupported recording failure reason")
         for kind, current in tuple(self._recording_sequences.items()):
             if current == sequence and self.playback.enabled and self._instruments_for_kind(kind):
+                if reason in {"decode_failed", "missing_media"}:
+                    self._discard_recording_prefetch()
                 if reason == "decode_failed":
                     self._quarantine_recording(kind)
                 self._recording_payloads.pop(kind, None)
@@ -1299,18 +1320,66 @@ class GaiascapesService:
             raise RuntimeError("User recording failed decoding; skipping quarantined selection")
         return event
 
-    async def _recording_at_cursor(self, kind, client):
+    def _recording_target(self, kind, client):
+        """Resolve the current visit to an archive index or a user recording."""
         additions = self.user_recordings.for_kind(kind)
         native_count = getattr(client, "location_count", 1)
         if not additions:
-            return await self._fetch_recording(client, self._ambient_location_index(kind, native_count))
+            return self._ambient_location_index(kind, native_count)
         if self._recording_requires_key(kind):
             native_count = 0
         count = native_count + len(additions)
         turn, position = divmod(self._ambient_location_index(kind, count), count)
         if position < native_count:
-            return await self._fetch_recording(client, turn * native_count + position)
-        return await self._fetch_user_recording(additions[position - native_count])
+            return turn * native_count + position
+        return additions[position - native_count]
+
+    def _discard_recording_prefetch(self) -> asyncio.Task | None:
+        """Cancel an unclaimed lookahead when its selection is no longer valid."""
+        pending, self._recording_prefetch = self._recording_prefetch, None
+        if pending is not None:
+            pending.task.cancel()
+            return pending.task
+        return None
+
+    async def _cache_recording(self, client, index):
+        """Warm the cache without changing playback or reporting a playback failure."""
+        try:
+            return await self._fetch_recording(client, index)
+        except Exception:
+            # The foreground lookup handles retries and exposes any error.
+            return None
+
+    def _prepare_next_recording(self, kind):
+        """Start at most one archive lookup for the selected background."""
+        history = self._recording_history.get(kind)
+        if (not self._prefetch_recordings or history is None or not self._instruments_for_kind(kind)
+                or self._recording_requires_key(kind) or history.find(1, self._quarantined_recordings) is not None):
+            return
+        client = getattr(self, kind)
+        index = self._recording_target(kind, client)
+        if not isinstance(index, int):
+            return
+        pending = self._recording_prefetch
+        if pending is not None and pending.client is client and pending.index == index and not pending.task.cancelled():
+            return
+        self._discard_recording_prefetch()
+        task = asyncio.create_task(self._cache_recording(client, index), name=f"gaiascapes-cache-{kind}")
+        self._recording_prefetch = _RecordingPrefetch(client, index, task)
+
+    async def _recording_at_cursor(self, kind, client):
+        target = self._recording_target(kind, client)
+        if not isinstance(target, int):
+            return await self._fetch_user_recording(target)
+        pending = self._recording_prefetch
+        if pending is not None and pending.client is client and pending.index == target:
+            self._recording_prefetch = None
+            if not pending.task.cancelled():
+                event = await pending.task
+                if event is not None and event.traits.get("media_url") not in self._quarantined_recordings:
+                    event.timestamp = time.time()
+                    return event
+        return await self._fetch_recording(client, target)
 
     async def _next_recording(self, kind, client, history):
         position = history.find(1, self._quarantined_recordings)
@@ -1694,6 +1763,9 @@ class GaiascapesService:
             selected.append(max(due_tides, key=lambda event: event.strength))
         if selected:
             await asyncio.gather(*(self._play_live_event(event) for event in selected))
+            for event in selected:
+                if event.kind in self._recording_sequences:
+                    self._prepare_next_recording(event.kind)
         self._last_continuous_cycle_at = cycle_at
         return tuple(event.kind for event in selected)
 
@@ -1707,7 +1779,6 @@ class GaiascapesService:
         durations = {
             "lightning_flash": 0.45 + (event.strength * 0.75),
             "ocean_swell": ambient_duration,
-            "tide_turn": ambient_duration,
             "storm_potential": ambient_duration,
             "birdsong": ambient_duration,
             "frog_calls": ambient_duration,
@@ -1715,7 +1786,7 @@ class GaiascapesService:
         }
         source = build_score((event,), event.timestamp, 1.0, 1.0)[0]
         velocity = source.velocity
-        if event.kind in {"ocean_swell", "tide_turn", "storm_potential", "birdsong", "frog_calls", *MARINE_KINDS, *MAMMAL_KINDS}:
+        if event.kind in {"ocean_swell", "storm_potential", "birdsong", "frog_calls", *MARINE_KINDS, *MAMMAL_KINDS}:
             # SuperCollider maps 20..127 to amplitude 0.08..0.58. Convert
             # through that mapping so 75% means amplitude, not MIDI velocity.
             current_amplitude = 0.08 + ((source.velocity - 20) / 107.0 * 0.5)
@@ -1743,7 +1814,7 @@ class GaiascapesService:
             for instrument, gain, channel in self._voices_with_channels(event.kind):
                 if completed_voices is not None and channel in completed_voices:
                     continue
-                rendered_cue = cue_with_gain(cue, gain, channel)
+                rendered_cue = cue_with_gain(cue, gain, channel, instrument=instrument)
                 rendered = (
                     True
                     if event.kind in {"birdsong", "frog_calls", *MARINE_KINDS, *MAMMAL_KINDS}
