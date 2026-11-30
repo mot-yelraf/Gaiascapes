@@ -113,6 +113,7 @@ Forecast and Marine APIs. Open-Meteo API data are offered under the Creative
 Commons Attribution 4.0 International license (CC BY 4.0):
 
 - Open-Meteo license and model-source details: <https://open-meteo.com/en/license>
+- [Open-Meteo Marine API](https://open-meteo.com/en/docs/marine-weather-api) provides Météo-France sea surface temperature generated using [E.U. Copernicus Marine Service Information](https://doi.org/10.48670/moi-00016).
 - CC BY 4.0: <https://creativecommons.org/licenses/by/4.0/>
 
 Attribution: Contains adapted data from Open-Meteo and its contributing

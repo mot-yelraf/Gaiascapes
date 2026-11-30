@@ -12,7 +12,16 @@ import pytest
 
 from gaiascapes_host.announcements import AnnouncementRenderer
 from gaiascapes_host.app import create_app
-from gaiascapes_host.localization import CATALOG_LOCALES, resolve_display_locale
+from gaiascapes_host.localization import CATALOG_LOCALES, compass_direction_name, resolve_display_locale
+
+
+@pytest.mark.parametrize(("degrees", "name"), [
+    (0, "north"), (11.249, "north"), (11.25, "north-northeast"),
+    (67.5, "east-northeast"), (290, "west-northwest"), (348.749, "north-northwest"),
+    (348.75, "north"), (360, "north"), (-70, "west-northwest"),
+])
+def test_compass_bearing_uses_nearest_sector(degrees, name):
+    assert compass_direction_name(degrees) == name
 
 
 def test_bundled_locales_and_regional_fallbacks(tmp_path):

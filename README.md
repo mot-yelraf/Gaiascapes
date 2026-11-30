@@ -541,7 +541,9 @@ gain. Update and restart both the host and SuperCollider for the new volume beha
 older receivers ignore the new output-gain controls.
 
 Continuous ocean or storm state uses the same arguments at `/gaia/layer`; repeated
-messages smoothly update one persistent synth instead of replacing it. Storm
+messages smoothly update one persistent synth instead of replacing it. Ocean
+Swells stays at each location for three times its modeled swell period and
+displays modeled sea surface temperature when available. Storm
 forecast strength controls rainfall density and intensity. `/gaia/layer/stop`
 releases the synth when continuous mode stops or the background selection changes.
 Birdsong uses the renderer-neutral emitted-cue stream and is played from Gaiascapes's
@@ -552,13 +554,14 @@ complete soundscape, or **Mute this device** to stop only their own playback.
 Enable **Announce Background** in **Sound Sources**, in its own row below Background,
 and select **Automatic**, **macOS say**, **Say quark (macOS)**, or **eSpeak NG**.
 In **Sound Choices**, the
-**Announce Background** tile after Units controls dialect, voice variant
-(Default, Male, or Female), and volume. Save settings to apply both.
-New installations default to **Use system setting** and **Female**. The dialect
-follows the interface language in System mode. Recording announcements speak the
+**Announce Background** tile after Units controls dialect and volume. Use its
+arrows to select **None**, **System**, **Male**, or **Female**, then save.
+New installations start with **None**, **Use system setting** for the dialect,
+and **100%** volume. The system dialect follows the interface language. Recording announcements speak the
 species and named location before the animal sound starts. Live Ocean Swells
-announce location, height, period, and direction. Storm Outlook announces
-location, atmospheric instability (CAPE), and wind gusts. Forecast speech
+announce location, height, period, compass direction, and sea temperature when
+available. Storm Outlook announces location, atmospheric instability (CAPE),
+and wind gusts. Forecast speech
 finishes before the new synthesized background begins. Each listening device controls its speech
 through its own mute and playback state.
 

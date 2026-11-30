@@ -18,7 +18,7 @@ import tempfile
 import threading
 import wave
 
-from .localization import DisplayLocale, recording_names
+from .localization import DisplayLocale, compass_direction_name, recording_names
 from .mammals import MAMMAL_KINDS
 from .macos_say import macos_say_available, render_macos_say, render_say, say_quark_paths
 
@@ -153,6 +153,7 @@ def forecast_announcement(event: dict, locale: DisplayLocale, units: str) -> str
         wave_height = number("wave_height_m") if height is None else None
         period = number("swell_period_s")
         direction = number("swell_direction_deg")
+        temperature = number("sea_surface_temperature_c")
         if height is not None:
             height_message = "Swell height: {height} feet." if imperial else "Swell height: {height} meters."
             sentences.append(tr(height_message, height=f"{height * 3.28084 if imperial else height:.1f}"))
@@ -162,7 +163,16 @@ def forecast_announcement(event: dict, locale: DisplayLocale, units: str) -> str
         if period is not None:
             sentences.append(tr("Period: {period} seconds.", period=f"{period:g}"))
         if direction is not None:
-            sentences.append(tr("Direction: {direction} degrees.", direction=round(direction) % 360))
+            sentences.append(tr(
+                "Direction: {direction}.", direction=tr(compass_direction_name(direction))
+            ))
+        if temperature is not None:
+            message = (
+                "Sea temperature: {temperature} degrees Fahrenheit." if imperial
+                else "Sea temperature: {temperature} degrees Celsius."
+            )
+            displayed_temperature = temperature * 9 / 5 + 32 if imperial else temperature
+            sentences.append(tr(message, temperature=f"{displayed_temperature:.1f}"))
     else:
         cape = number("cape_jkg")
         gust = number("wind_gust_kmh")

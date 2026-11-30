@@ -7,6 +7,7 @@ device, or access to the installed runtime during automated tests.
 import asyncio
 import io
 from pathlib import Path
+import re
 import subprocess
 import wave
 
@@ -161,6 +162,12 @@ def test_settings_persist_and_speech_route_uses_retained_cues(tmp_path, monkeypa
     monkeypatch.setattr('gaiascapes_host.app.espeak_executable', lambda: None)
     assert client.put('/api/settings/audio', json={'announcements_enabled': True}).status_code == 503
     assert client.put('/api/settings/audio', json={'announcements_enabled': False}).status_code == 200
+    voice_options = client.get('/').text.split('id="announcementVariant"', 1)[1].split("</select>", 1)[0]
+    assert 'data-variant="female" hidden' in voice_options
+    assert 'value="none" selected>None</option>' in voice_options
+    assert re.findall(r"<option[^>]*>([^<]+)</option>", voice_options) == [
+        "None", "System", "Male", "Female",
+    ]
 
 
 def test_browser_cancels_stale_speech_and_respects_disable():
@@ -233,7 +240,7 @@ def test_forecast_announcements_use_saved_units_and_skip_missing_measurements(tm
     monkeypatch.setattr(AnnouncementRenderer, "render", render)
     for sequence, kind, traits in (
         (1, "ocean_swell", {"place": "Tahiti", "swell_height_m": 2.5, "swell_period_s": 12,
-                             "swell_direction_deg": 275}),
+                             "swell_direction_deg": 275, "sea_surface_temperature_c": 28.6}),
         (2, "storm_potential", {"place": "Kenya", "cape_jkg": 1450, "wind_gust_kmh": 72}),
         (3, "ocean_swell", {"place": "Tahiti", "wave_height_m": 2.0}),
         (4, "earthquake", {"place": "Tahiti"}),
@@ -251,8 +258,12 @@ def test_forecast_announcements_use_saved_units_and_skip_missing_measurements(tm
     assert 'aria-label="Announce Background"' in home
     assert client.get("/api/announcements/1").content == wav_bytes()
     assert heard[-1] == ("Tahiti. Swell height: 2.5 meters. Period: 12 seconds. "
-                         "Direction: 275 degrees.", "en-us", "female")
+                         "Direction: west. Sea temperature: 28.6 degrees Celsius.", "en-us", "female")
+    assert client.get("/api/announcements/1", headers={"Accept-Language": "fr-CA"}).content == wav_bytes()
+    assert heard[-1][0].endswith("Direction\u00a0: ouest. Température de la mer\u00a0: 28.6 degrés Celsius.")
     app.state.config.units = "imperial"
+    assert client.get("/api/announcements/1").content == wav_bytes()
+    assert heard[-1][0].endswith("Direction: west. Sea temperature: 83.5 degrees Fahrenheit.")
     assert client.get("/api/announcements/2").content == wav_bytes()
     assert heard[-1][0] == ("Kenya. Atmospheric instability: 1450 joules per kilogram. "
                             "Peak wind gusts: 45 miles per hour.")
@@ -262,7 +273,7 @@ def test_forecast_announcements_use_saved_units_and_skip_missing_measurements(tm
     assert client.get("/api/announcements/5").status_code == 200
     assert heard[-1][0] == "Kenya."
     assert client.get("/api/announcements/6").status_code == 204
-    assert len(heard) == 4
+    assert len(heard) == 6
 
 
 def test_forecast_layer_starts_after_every_announcing_device_finishes(tmp_path, monkeypatch):

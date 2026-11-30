@@ -23,6 +23,20 @@ _PREFERENCE = re.compile(
 )
 _PLACEHOLDER = re.compile(r"\{([a-zA-Z0-9_]+)\}")
 _CATALOG_DIRECTORY = Path(__file__).resolve().parent / "locales"
+_COMPASS_POINTS = {
+    "N": "north", "NNE": "north-northeast", "NE": "northeast", "ENE": "east-northeast",
+    "E": "east", "ESE": "east-southeast", "SE": "southeast", "SSE": "south-southeast",
+    "S": "south", "SSW": "south-southwest", "SW": "southwest", "WSW": "west-southwest",
+    "W": "west", "WNW": "west-northwest", "NW": "northwest", "NNW": "north-northwest",
+}
+_COMPASS_NAMES = tuple(_COMPASS_POINTS.values())
+
+
+def compass_direction_name(degrees: float) -> str:
+    """Return the English name of the nearest 16-point compass bearing."""
+    sector_width = 360 / len(_COMPASS_NAMES)
+    sector = int((degrees % 360) / sector_width + 0.5)
+    return _COMPASS_NAMES[sector % len(_COMPASS_NAMES)]
 
 
 @lru_cache(maxsize=len(CATALOG_LOCALES))
@@ -65,9 +79,10 @@ class DisplayLocale:
 
     @property
     def client_data(self) -> dict:
-        """Supply the browser with its locale, messages, and curated places."""
+        """Supply browser translations, curated places, and compass points."""
         return {"language": self.language, "region": self.region, "messages": self.messages,
-                "places": recording_names(self.language).get("places", {})}
+                "places": recording_names(self.language).get("places", {}),
+                "compassPoints": list(_COMPASS_POINTS)}
 
     def translate(self, message: str, **values: object) -> str:
         """Translate an English message, optionally substituting named values."""

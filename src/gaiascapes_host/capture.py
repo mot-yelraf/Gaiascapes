@@ -7,6 +7,7 @@ queries while keeping normalized event semantics independent of providers.
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 import time
 from contextlib import closing
@@ -112,7 +113,7 @@ class EventStore:
         return len(self.add_new_events(events, ingested_at=ingested_at))
 
     def add_new_events(self, events, ingested_at=None):
-        """Insert unseen events and return the event objects actually stored."""
+        """Insert unseen events and fill missing swell temperatures on duplicates."""
         events = tuple(events)
         if not events:
             return ()
@@ -135,6 +136,8 @@ class EventStore:
                 )
                 if cursor.rowcount == 1:
                     inserted_events.append(event)
+                elif event.kind == "ocean_swell":
+                    self._fill_swell_temperature(connection, event)
                 if event.kind == "earthquake":
                     connection.execute(
                         """
@@ -163,6 +166,22 @@ class EventStore:
                     )
             connection.commit()
         return tuple(inserted_events)
+
+    def _fill_swell_temperature(self, connection, event: GaiaEvent) -> None:
+        # Forecast IDs repeat within the same hour. Add the temperature once
+        # without counting the existing row as new or changing its other traits.
+        temperature = event.traits.get("sea_surface_temperature_c")
+        if type(temperature) not in (int, float) or not math.isfinite(temperature):
+            return
+        connection.execute(
+            """
+            UPDATE gaia_events
+            SET traits_json = json_set(traits_json, '$.sea_surface_temperature_c', ?)
+            WHERE provider = ? AND event_id = ? AND kind = 'ocean_swell'
+              AND json_extract(traits_json, '$.sea_surface_temperature_c') IS NULL
+            """,
+            (float(temperature), event.provider, event.event_id),
+        )
 
     def retained_status_event(self, kind: str) -> GaiaEvent | None:
         """Return the event retained indefinitely for a status display."""

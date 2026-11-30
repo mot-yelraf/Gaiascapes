@@ -795,7 +795,8 @@ function oceanSwellMeasurements(traits) {
     height: imperial ? heightMeters * 3.28084 : heightMeters,
     heightUnit: imperial ? "ft" : "m",
     period: Number(traits.swell_period_s ?? 0),
-    direction: Number(traits.swell_direction_deg ?? 0),
+    direction: traits.missing_forecast_fields?.includes("swell_direction_deg")
+      ? "" : formatCompassDirection(traits.swell_direction_deg),
   };
 }
 
@@ -808,6 +809,27 @@ function oceanSwellSeverity(heightMeters) {
   return {label: uiText("Minimal"), className: "swell-height--minimal"};
 }
 
+function oceanTemperature(traits) {
+  const celsius = traits.sea_surface_temperature_c;
+  if (!Number.isFinite(celsius)) return "";
+  const imperial = byId("displayUnits")?.value === "imperial";
+  const number = imperial ? celsius * 9 / 5 + 32 : celsius;
+  const temperature = number.toLocaleString(uiRegion, {
+    style: "unit",
+    unit: imperial ? "fahrenheit" : "celsius",
+    maximumFractionDigits: 1,
+    minimumFractionDigits: 1,
+  });
+  return uiText("Sea temperature {value1}", {value1: temperature});
+}
+
+function oceanSwellDetails(measurements, traits) {
+  const period = uiText("Period {value1} s", {value1: measurements.period.toFixed(1)});
+  const direction = measurements.direction
+    ? uiText("Direction {value1}", {value1: measurements.direction}) : "";
+  return [period, direction, oceanTemperature(traits)].filter(Boolean).join(" · ");
+}
+
 function backgroundCharacteristics(event) {
   if (!event) return uiText("Awaiting background");
   const traits = event.traits || {};
@@ -817,7 +839,10 @@ function backgroundCharacteristics(event) {
   if (event.kind === "ocean_swell") {
     const measurements = oceanSwellMeasurements(traits);
     const severity = oceanSwellSeverity(measurements.heightMeters);
-    return uiText("{value1} · Swell {value2} {value3} · Period {value4} s · Direction {value5}°", {value1: severity.label, value2: measurements.height.toFixed(1), value3: measurements.heightUnit, value4: measurements.period.toFixed(1), value5: measurements.direction.toFixed(0)});
+    const swell = uiText("{value1} · Swell {value2} {value3}", {
+      value1: severity.label, value2: measurements.height.toFixed(1), value3: measurements.heightUnit,
+    });
+    return `${swell} · ${oceanSwellDetails(measurements, traits)}`;
   }
   if (event.kind === "storm_potential") {
     const measurements = stormMeasurements(traits);
@@ -842,14 +867,15 @@ function updateBackgroundCharacteristics(event, fallbackText = null) {
     element.replaceChildren();
     element.classList.remove("forecast-characteristics", ...severityClasses);
     if (event?.kind === "ocean_swell") {
-      const measurements = oceanSwellMeasurements(event.traits || {});
+      const traits = event.traits || {};
+      const measurements = oceanSwellMeasurements(traits);
       const severity = oceanSwellSeverity(measurements.heightMeters);
       const heightPill = document.createElement("span");
       heightPill.classList.add("swell-height-pill", severity.className);
       heightPill.textContent = uiText("{value1} · Swell {value2} {value3}", {value1: severity.label, value2: measurements.height.toFixed(1), value3: measurements.heightUnit});
       const details = document.createElement("span");
-      details.className = "forecast-characteristics-details";
-      details.textContent = uiText("Period {value1} s · Direction {value2}°", {value1: measurements.period.toFixed(1), value2: measurements.direction.toFixed(0)});
+      details.className = "forecast-characteristics-details swell-details";
+      details.textContent = oceanSwellDetails(measurements, traits);
       element.classList.add("forecast-characteristics");
       element.append(heightPill, details);
       element.setAttribute("aria-label", backgroundCharacteristics(event));
@@ -1452,11 +1478,12 @@ function eventSummary(event) {
   }
   const imperial = byId("displayUnits")?.value === "imperial";
   if (event.kind === "ocean_swell") {
-    const heightMeters = Number(traits.swell_height_m ?? traits.wave_height_m ?? 0);
-    const height = imperial ? heightMeters * 3.28084 : heightMeters;
-    const heightUnit = imperial ? "ft" : "m";
-    const period = Number(traits.swell_period_s ?? 0);
-    return {badge: `${height.toFixed(1)}${heightUnit}`, detail: uiText("{value1}s modeled swell", {value1: period.toFixed(1)})};
+    const {height, heightUnit, period} = oceanSwellMeasurements(traits);
+    const swell = uiText("{value1}s modeled swell", {value1: period.toFixed(1)});
+    return {
+      badge: `${height.toFixed(1)}${heightUnit}`,
+      detail: [swell, oceanTemperature(traits)].filter(Boolean).join(" · "),
+    };
   }
   if (event.kind === "tide_turn") {
     const state = uiText(String(traits.tide_state || "tide").toUpperCase());
@@ -1716,6 +1743,8 @@ function initializeSettings() {
   const recordingCountFields = settingsDialog.querySelectorAll("[data-source-recording-count]");
   const announcementVoice = byId("announcementVoice");
   const announcementVariant = byId("announcementVariant");
+  const announcementsEnabled = byId("announcementsEnabled");
+  let lastAnnouncementVariant = announcementVariant.dataset.variant;
   const dialectOptions = Array.from(announcementVoice.options, option => ({
     option, label: option.textContent,
   }));
@@ -1729,7 +1758,15 @@ function initializeSettings() {
     }
     announcementVoice.classList.toggle("macos-say-available", supported.includes(announcementVoice.value));
   }
-  announcementVariant.addEventListener("change", showMacosSayDialects);
+  announcementVariant.addEventListener("change", () => {
+    announcementsEnabled.checked = announcementVariant.value !== "none";
+    if (announcementsEnabled.checked) lastAnnouncementVariant = announcementVariant.value;
+    showMacosSayDialects();
+  });
+  announcementsEnabled.addEventListener("change", () => {
+    announcementVariant.value = announcementsEnabled.checked ? lastAnnouncementVariant : "none";
+    announcementVariant.dispatchEvent(new Event("change", {bubbles: true}));
+  });
   announcementVoice.addEventListener("change", showMacosSayDialects);
 
   async function refreshMacosSayDialects() {
@@ -2119,6 +2156,7 @@ function initializeSettings() {
     const track = picker.querySelector(".sound-track");
     const options = Array.from(select.options);
     const position = picker.querySelector(".sound-position");
+    const direction = document.documentElement.dir === "rtl" ? -1 : 1;
     let scrollTimer;
     const cards = options.map((option) => {
       const card = document.createElement("button");
@@ -2126,14 +2164,19 @@ function initializeSettings() {
       card.className = "sound-choice";
       card.setAttribute("role", "radio");
       card.setAttribute("aria-label", option.textContent);
-      const art = document.createElement("img");
-      art.src = `/static/${picker.dataset.artPrefix || "sound"}-${option.hasAttribute("data-legacy") ? "none" : option.value}.svg`;
-      art.alt = "";
-      art.width = 512;
-      art.height = 512;
+      if (picker.hasAttribute("data-text-only")) {
+        card.classList.add("sound-choice--text");
+      } else {
+        const art = document.createElement("img");
+        art.src = `/static/${picker.dataset.artPrefix || "sound"}-${option.hasAttribute("data-legacy") ? "none" : option.value}.svg`;
+        art.alt = "";
+        art.width = 512;
+        art.height = 512;
+        card.append(art);
+      }
       const caption = document.createElement("span");
       caption.textContent = option.textContent;
-      card.append(art, caption);
+      card.append(caption);
       track.append(card);
       card.addEventListener("click", () => choose(options.indexOf(option), false));
       return card;
@@ -2146,7 +2189,7 @@ function initializeSettings() {
       });
       position.textContent = `${select.selectedIndex + 1} / ${options.length}`;
     };
-    const align = () => { track.scrollLeft = select.selectedIndex * track.clientWidth; };
+    const align = () => { track.scrollLeft = direction * select.selectedIndex * track.clientWidth; };
     const choose = (index, focus) => {
       select.selectedIndex = (index + options.length) % options.length;
       // Keep an existing retired sound until the user explicitly replaces it.
@@ -2157,8 +2200,6 @@ function initializeSettings() {
           options.splice(legacyIndex, 1)[0].remove();
         }
       }
-      render();
-      align();
       select.dispatchEvent(new Event("change", {bubbles: true}));
       if (focus) cards[select.selectedIndex].focus({preventScroll: true});
     };
@@ -2169,18 +2210,21 @@ function initializeSettings() {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
       const index = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1
-        : select.selectedIndex + (event.key === "ArrowRight" ? 1 : -1);
+        : select.selectedIndex + direction * (event.key === "ArrowRight" ? 1 : -1);
       choose(index, true);
     });
     track.addEventListener("scroll", () => {
       clearTimeout(scrollTimer);
       scrollTimer = setTimeout(() => {
         if (!track.clientWidth) return;
-        const index = Math.round(track.scrollLeft / track.clientWidth);
+        const index = Math.round(direction * track.scrollLeft / track.clientWidth);
         if (index !== select.selectedIndex) choose(index, false);
       }, 120);
     });
-    select.addEventListener("change", render);
+    select.addEventListener("change", () => {
+      render();
+      align();
+    });
     new ResizeObserver(() => { if (track.clientWidth) align(); }).observe(track);
     render();
   });
@@ -2367,10 +2411,10 @@ function initializeSettings() {
           birdsong_provider: byId("birdsongProvider").value,
           xeno_canto_api_key: byId("xenoCantoApiKey").value,
           units: byId("displayUnits").value,
-          announcements_enabled: byId("announcementsEnabled").checked,
+          announcements_enabled: announcementVariant.value !== "none",
           announcement_synthesizer: byId("announcementSynthesizer").value,
           announcement_voice: byId("announcementVoice").value,
-          announcement_variant: byId("announcementVariant").value,
+          announcement_variant: lastAnnouncementVariant,
           announcement_volume: Number(byId("announcementVolume").value) / 100,
           system_location_enabled: byId("systemLocationEnabled").checked,
         }),

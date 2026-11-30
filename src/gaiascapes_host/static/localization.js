@@ -22,3 +22,12 @@ function formatDegrees(value, digits, positive, negative) {
   const formatter = degreeFormats[digits ? 1 : 0];
   return `${formatter.format(Math.abs(value))}°${uiText(value >= 0 ? positive : negative)}`;
 }
+
+function formatCompassDirection(degrees) {
+  const points = uiLocale.compassPoints;
+  if (!Number.isFinite(degrees) || !points?.length) return "";
+  const bearing = degrees % 360;
+  const normalized = bearing < 0 ? bearing + 360 : bearing;
+  const sector = Math.floor(normalized / (360 / points.length) + 0.5);
+  return points[sector % points.length];
+}

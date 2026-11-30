@@ -18,7 +18,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 from gaiascapes.events import GaiaEvent
-from gaiascapes.score import ScoreCue, build_score, event_duration
+from gaiascapes.score import ScoreCue, build_score, event_duration, swell_period_seconds
 
 from .capture import EventStore
 from .contracts import EventProvider
@@ -246,6 +246,7 @@ class GaiascapesService:
         self._quarantined_recordings = set()
         self._recording_fetch_locks = {kind: asyncio.Lock() for kind in ("birdsong", "frog_calls", *MARINE_KINDS, *MAMMAL_KINDS)}
         self._recording_advance = asyncio.Event()
+        self._swell_ends_at: float | None = None
         self._last_continuous_cycle_at = time.time()
         self.continuous_played_count = 0
         self.continuous_last_error = ""
@@ -1657,8 +1658,10 @@ class GaiascapesService:
                 self.mtg_played_count += 1
 
     async def _continuous_loop(self) -> None:
+        loop = asyncio.get_running_loop()
         while self.playback.enabled:
             self._recording_advance.clear()
+            self._swell_ends_at = None
             try:
                 await self.play_next_ambient_layers()
                 self.continuous_last_error = ""
@@ -1668,9 +1671,11 @@ class GaiascapesService:
                 self.continuous_last_error = f"{type(exc).__name__}: {exc}"
             if not self.playback.enabled:
                 return
+            timeout = self.config.continuous_interval_seconds
+            if self._swell_ends_at is not None:
+                timeout = max(0.0, self._swell_ends_at - loop.time())
             try:
-                await asyncio.wait_for(self._recording_advance.wait(),
-                                       timeout=self.config.continuous_interval_seconds)
+                await asyncio.wait_for(self._recording_advance.wait(), timeout=timeout)
             except asyncio.TimeoutError:
                 pass
 
@@ -1778,12 +1783,16 @@ class GaiascapesService:
         ambient_duration = self.config.continuous_interval_seconds + 1.5
         durations = {
             "lightning_flash": 0.45 + (event.strength * 0.75),
-            "ocean_swell": ambient_duration,
             "storm_potential": ambient_duration,
             "birdsong": ambient_duration,
             "frog_calls": ambient_duration,
             **{kind: ambient_duration for kind in (*MARINE_KINDS, *MAMMAL_KINDS)},
         }
+        if event.kind == "ocean_swell":
+            period = swell_period_seconds(event)
+            durations["ocean_swell"] = (
+                period * 3.0 if period is not None else self.config.continuous_interval_seconds
+            )
         source = build_score((event,), event.timestamp, 1.0, 1.0)[0]
         velocity = source.velocity
         if event.kind in {"ocean_swell", "storm_potential", "birdsong", "frog_calls", *MARINE_KINDS, *MAMMAL_KINDS}:
@@ -1821,6 +1830,8 @@ class GaiascapesService:
                     else await render_call(render, rendered_cue, instrument)
                 )
                 if rendered is not False:
+                    if persistent_background and event.kind == "ocean_swell":
+                        self._swell_ends_at = asyncio.get_running_loop().time() + cue.duration
                     if completed_voices is not None:
                         completed_voices.add(channel)
                     self._record_emitted_cue(
@@ -1910,7 +1921,7 @@ def _background_forecast_signature(event: GaiaEvent):
         ),
         "ocean_swell": (
             "wave_height_m", "swell_height_m", "swell_period_s",
-            "swell_direction_deg",
+            "swell_direction_deg", "sea_surface_temperature_c",
         ),
         "birdsong": (
             "commons_page_id", "title", "creator", "license",

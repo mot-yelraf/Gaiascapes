@@ -127,6 +127,7 @@ def parse_marine_document(document, locations=SURF_LOCATIONS, now=None):
         swell_height = _at(hourly, "swell_wave_height", index)
         swell_period = _at(hourly, "swell_wave_period", index)
         swell_direction = _at(hourly, "swell_wave_direction", index)
+        sea_temperature = _at(hourly, "sea_surface_temperature", index)
         sea_level = _at(hourly, "sea_level_height_msl", index)
         if wave_height is not None or swell_height is not None:
             height = swell_height if swell_height is not None else wave_height
@@ -147,6 +148,7 @@ def parse_marine_document(document, locations=SURF_LOCATIONS, now=None):
                         "swell_height_m": swell_height,
                         "swell_period_s": swell_period,
                         "swell_direction_deg": swell_direction,
+                        "sea_surface_temperature_c": sea_temperature,
                         "sea_level_msl_m": sea_level,
                         "modeled": True,
                     },
@@ -375,6 +377,7 @@ class OpenMeteoMarineClient(_OpenMeteoClient):
                 "swell_wave_height",
                 "swell_wave_period",
                 "swell_wave_direction",
+                "sea_surface_temperature",
                 "sea_level_height_msl",
             ),
             timeout,
