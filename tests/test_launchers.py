@@ -398,6 +398,51 @@ def test_desktop_attaches_without_stopping_existing_server(tmp_path, monkeypatch
     assert calls[-1] == ("start", (), {})
 
 
+def test_gtk_autoplay_only_applies_to_the_local_app_origin(monkeypatch):
+    handlers = {}
+
+    class GtkBin:
+        def __init__(self, child):
+            self.child = child
+
+        def get_child(self):
+            return self.child
+
+    class WebView:
+        def connect(self, signal, callback):
+            handlers[signal] = callback
+
+    view = WebView()
+    window = SimpleNamespace(native=GtkBin(GtkBin(GtkBin(view))))
+    policy = object()
+    webkit = SimpleNamespace(
+        WebView=WebView,
+        WebsitePolicies=lambda *, autoplay: policy,
+        AutoplayPolicy=SimpleNamespace(ALLOW=1),
+        PolicyDecisionType=SimpleNamespace(NAVIGATION_ACTION=1),
+    )
+    gtk = SimpleNamespace(Bin=GtkBin)
+    monkeypatch.setitem(sys.modules, "webview.platforms.gtk", SimpleNamespace(gtk=gtk, webkit=webkit))
+    desktop._allow_local_gtk_autoplay(window, "https://example.org/")
+    assert handlers == {}
+
+    desktop._allow_local_gtk_autoplay(window, "http://127.0.0.1:8769/")
+    installed_policy = []
+    request = SimpleNamespace(get_uri=lambda: "https://en.wikipedia.org/")
+    action = SimpleNamespace(get_request=lambda: request)
+    decision = SimpleNamespace(get_navigation_action=lambda: action,
+                               use_with_policies=installed_policy.append)
+    decide = handlers["decide-policy"]
+    assert not decide(view, decision, 1)
+    request.get_uri = lambda: "http://127.0.0.1:8000/"
+    assert not decide(view, decision, 1)
+    request.get_uri = lambda: "http://127.0.0.1:8769/"
+    assert not decide(view, decision, 2)
+    assert installed_policy == []
+    assert decide(view, decision, 1)
+    assert installed_policy == [policy]
+
+
 @pytest.mark.parametrize("model,codename,software", [
     ("Raspberry Pi 5 Model B", "trixie", True),
     ("Raspberry Pi 4 Model B", "trixie", True),
