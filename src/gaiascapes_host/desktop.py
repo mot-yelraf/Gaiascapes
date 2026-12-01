@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable
@@ -301,8 +302,9 @@ def _is_healthy(base_url: str, timeout: float = 1.0) -> bool:
         return False
 
 
-def _wait_for_health(base_url: str, process: subprocess.Popen[Any] | None) -> bool:
-    retries = max(1, _int_env("GAIA_SCAPE_GUI_RETRIES", 120) or 120)
+def _wait_for_health(base_url: str, process: subprocess.Popen[Any] | None,
+                     *, default_retries: int = 120) -> bool:
+    retries = max(1, _int_env("GAIA_SCAPE_GUI_RETRIES", default_retries) or default_retries)
     delay = max(0.0, _float_env("GAIA_SCAPE_GUI_RETRY_DELAY", 0.25))
     for _ in range(retries):
         if _is_healthy(base_url):
@@ -472,7 +474,35 @@ def configure_gui_environment() -> None:
         os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
 
 
-def main(*, on_shutdown: Callable[[], None] | None = None) -> int:
+def _allow_local_gtk_autoplay(window, base_url: str) -> None:
+    """Allow unattended recording playback on the native window's local origin."""
+    origin = urllib.parse.urlsplit(base_url)
+    if origin.scheme not in {"http", "https"} or origin.hostname not in {"127.0.0.1", "::1", "localhost"}:
+        return
+
+    from webview.platforms.gtk import gtk, webkit
+
+    # pywebview's GTK before_show event runs before its initial navigation.
+    view = window.native
+    while isinstance(view, gtk.Bin):
+        view = view.get_child()
+    if not isinstance(view, webkit.WebView):
+        raise RuntimeError("Cannot configure autoplay without the native WebKit view")
+    policies = webkit.WebsitePolicies(autoplay=webkit.AutoplayPolicy.ALLOW)
+
+    def decide_policy(_view, decision, decision_type):
+        if decision_type != webkit.PolicyDecisionType.NAVIGATION_ACTION:
+            return False
+        target = urllib.parse.urlsplit(decision.get_navigation_action().get_request().get_uri())
+        if (target.scheme, target.netloc) != (origin.scheme, origin.netloc):
+            return False
+        decision.use_with_policies(policies)
+        return True
+
+    view.connect("decide-policy", decide_policy)
+
+
+def main(*, on_shutdown: Callable[[], None] | None = None, wait_for_server: bool = False) -> int:
     """Display the desktop and finish optional owned-resource cleanup on Quit."""
     if relaunch_for_macos_app_identity():
         return 0
@@ -515,7 +545,7 @@ def main(*, on_shutdown: Callable[[], None] | None = None) -> int:
         )
         return 1
 
-    if not _is_healthy(base_url):
+    if not wait_for_server and not _is_healthy(base_url):
         if os.environ.get("GAIA_SCAPE_GUI_URL"):
             print(
                 f"Gaiascapes GUI not started: {base_url.rstrip('/')} is not ready.",
@@ -528,7 +558,7 @@ def main(*, on_shutdown: Callable[[], None] | None = None) -> int:
             print(f"Gaiascapes GUI could not start its server: {exc}", file=sys.stderr)
             return 1
 
-    if not _wait_for_health(base_url, owned_server):
+    if not _wait_for_health(base_url, owned_server, default_retries=720 if wait_for_server else 120):
         stop_owned_server()
         print(
             f"Gaiascapes GUI not started: {base_url.rstrip('/')} did not become ready.",
@@ -563,6 +593,7 @@ def main(*, on_shutdown: Callable[[], None] | None = None) -> int:
             window.events.shown += lambda: set_windows_app_icon(window)
             webview.start()
         elif sys.platform.startswith("linux"):
+            window.events.before_show += lambda: _allow_local_gtk_autoplay(window, base_url)
             webview.start(gui="gtk", icon=str(DESKTOP_ICON_PATH))
         else:
             webview.start()

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Gaiascapes
+Exec=/usr/lib/gaiascapes/desktop-autostart
+TryExec=/usr/lib/gaiascapes/desktop-autostart
+Terminal=false

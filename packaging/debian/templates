@@ -1,0 +1,13 @@
+Template: gaiascapes/start-at-boot
+Type: boolean
+Default: false
+Description: Start the Gaiascapes server at boot?
+ The server can collect events and serve the web interface before anyone
+ logs in. On Raspberry Pi, the native desktop window opens automatically
+ when the selected account logs into the graphical desktop.
+
+Template: gaiascapes/boot-user
+Type: string
+Description: Linux account for the Gaiascapes service:
+ Enter the existing non-root login name that owns the Gaiascapes data.
+ The service will use that account's Gaiascapes/data directory.

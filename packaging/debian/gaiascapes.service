@@ -1,0 +1,17 @@
+[Unit]
+Description=Gaiascapes server
+After=network-online.target
+Wants=network-online.target
+ConditionFileIsExecutable=/opt/gaiascapes/gaiascapes-runtime
+ConditionPathExists=/etc/systemd/system/gaiascapes.service.d/boot-user.conf
+
+[Service]
+Type=exec
+User=nobody
+WorkingDirectory=~
+ExecStart=/opt/gaiascapes/gaiascapes-runtime --server
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

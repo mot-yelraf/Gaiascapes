@@ -16,6 +16,14 @@ live in `packaging/`; build with `python scripts/build_installers.py`.
   matching the machine's architecture. ARM64 is for 64-bit Raspberry Pi OS.
   The package manager installs GTK/WebKit and SuperCollider/audio prerequisites.
   No separate Python installation is required. Run Gaiascapes from the app menu.
+  The interactive installer asks whether to start the server at boot and which
+  Linux account should run it. Noninteractive installs default to leaving boot
+  startup off. To change the package choice later, run
+  `sudo dpkg-reconfigure gaiascapes`. The `gaiascapes.service` unit starts the
+  server at the next boot. On Raspberry Pi, the native pywebview window opens
+  automatically when the selected account logs into the graphical desktop.
+  If the Pi is configured for desktop autologin, the window opens after reboot
+  once the server is ready.
 - **Windows 10/11 x64:** run the setup `.exe`. It installs for the current user,
   adds Start Menu shortcuts, and offers a desktop shortcut. Setup installs
   Microsoft's WebView2 Runtime if missing. .NET Framework 4.8 must be available

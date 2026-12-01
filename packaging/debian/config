@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+. /usr/share/debconf/confmodule
+
+db_input high gaiascapes/start-at-boot || [ "$?" -eq 30 ]
+db_go
+db_get gaiascapes/start-at-boot
+if [ "$RET" = true ]; then
+    db_input high gaiascapes/boot-user || [ "$?" -eq 30 ]
+    db_go
+fi

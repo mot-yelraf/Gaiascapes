@@ -322,7 +322,7 @@ def test_desktop_starts_native_window_and_stops_owned_server(tmp_path, monkeypat
     monkeypatch.setenv(desktop.MACOS_RELAUNCH_MARKER, "1")
     monkeypatch.setattr(desktop, "configure_macos_app_name", lambda: calls.append(("name",)))
     monkeypatch.setattr(desktop, "_is_healthy", lambda _url: False)
-    monkeypatch.setattr(desktop, "_wait_for_health", lambda _url, _process: True)
+    monkeypatch.setattr(desktop, "_wait_for_health", lambda _url, _process, **_options: True)
     monkeypatch.setattr(desktop, "_start_server", lambda: process)
     monkeypatch.setattr(desktop, "_available_screen_size", lambda: None)
     monkeypatch.setattr(desktop, "_register_macos_quit_cleanup", lambda stop: lambda: None)
@@ -374,21 +374,73 @@ def test_server_watchdog_terminates_after_desktop_owner_exits(monkeypatch):
     assert calls == [(9876, cli.signal.SIGTERM)]
 
 
-def test_desktop_attaches_without_stopping_existing_server(tmp_path, monkeypatch):
+@pytest.mark.parametrize("wait_for_server", [False, True])
+def test_desktop_attaches_without_stopping_existing_server(tmp_path, monkeypatch, wait_for_server):
     calls = []
     fake_webview, _window = _fake_webview(calls)
     monkeypatch.setenv("GAIA_SCAPE_DATA_DIR", str(tmp_path))
     monkeypatch.setitem(sys.modules, "webview", fake_webview)
     monkeypatch.setattr(desktop.sys, "platform", "darwin")
     monkeypatch.setenv(desktop.MACOS_RELAUNCH_MARKER, "1")
-    monkeypatch.setattr(desktop, "_is_healthy", lambda _url: True)
-    monkeypatch.setattr(desktop, "_wait_for_health", lambda _url, process: process is None)
+    monkeypatch.setattr(desktop, "_is_healthy", lambda _url: not wait_for_server)
+
+    def wait_for_health(_url, process, *, default_retries):
+        assert process is None
+        assert default_retries == (720 if wait_for_server else 120)
+        return True
+
+    monkeypatch.setattr(desktop, "_wait_for_health", wait_for_health)
     monkeypatch.setattr(desktop, "_start_server", lambda: (_ for _ in ()).throw(AssertionError))
     monkeypatch.setattr(desktop, "_available_screen_size", lambda: None)
     monkeypatch.setattr(desktop, "_register_macos_quit_cleanup", lambda stop: lambda: None)
 
-    assert desktop.main() == 0
+    assert desktop.main(wait_for_server=wait_for_server) == 0
     assert calls[-1] == ("start", (), {})
+
+
+def test_gtk_autoplay_only_applies_to_the_local_app_origin(monkeypatch):
+    handlers = {}
+
+    class GtkBin:
+        def __init__(self, child):
+            self.child = child
+
+        def get_child(self):
+            return self.child
+
+    class WebView:
+        def connect(self, signal, callback):
+            handlers[signal] = callback
+
+    view = WebView()
+    window = SimpleNamespace(native=GtkBin(GtkBin(GtkBin(view))))
+    policy = object()
+    webkit = SimpleNamespace(
+        WebView=WebView,
+        WebsitePolicies=lambda *, autoplay: policy,
+        AutoplayPolicy=SimpleNamespace(ALLOW=1),
+        PolicyDecisionType=SimpleNamespace(NAVIGATION_ACTION=1),
+    )
+    gtk = SimpleNamespace(Bin=GtkBin)
+    monkeypatch.setitem(sys.modules, "webview.platforms.gtk", SimpleNamespace(gtk=gtk, webkit=webkit))
+    desktop._allow_local_gtk_autoplay(window, "https://example.org/")
+    assert handlers == {}
+
+    desktop._allow_local_gtk_autoplay(window, "http://127.0.0.1:8769/")
+    installed_policy = []
+    request = SimpleNamespace(get_uri=lambda: "https://en.wikipedia.org/")
+    action = SimpleNamespace(get_request=lambda: request)
+    decision = SimpleNamespace(get_navigation_action=lambda: action,
+                               use_with_policies=installed_policy.append)
+    decide = handlers["decide-policy"]
+    assert not decide(view, decision, 1)
+    request.get_uri = lambda: "http://127.0.0.1:8000/"
+    assert not decide(view, decision, 1)
+    request.get_uri = lambda: "http://127.0.0.1:8769/"
+    assert not decide(view, decision, 2)
+    assert installed_policy == []
+    assert decide(view, decision, 1)
+    assert installed_policy == [policy]
 
 
 @pytest.mark.parametrize("model,codename,software", [
@@ -631,7 +683,7 @@ def test_desktop_quit_paths_wait_for_shared_server_cleanup(tmp_path, monkeypatch
     monkeypatch.setitem(sys.modules, 'webview', fake_webview)
     monkeypatch.setattr(desktop, 'configure_macos_app_name', lambda: None)
     monkeypatch.setattr(desktop, '_is_healthy', lambda _url: False)
-    monkeypatch.setattr(desktop, '_wait_for_health', lambda _url, _process: True)
+    monkeypatch.setattr(desktop, '_wait_for_health', lambda _url, _process, **_options: True)
     monkeypatch.setattr(desktop, '_start_server', Process)
     monkeypatch.setattr(desktop, '_available_screen_size', lambda: None)
     monkeypatch.setattr(desktop, '_register_macos_quit_cleanup', register)

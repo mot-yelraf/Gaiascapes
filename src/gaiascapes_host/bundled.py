@@ -111,6 +111,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Gaiascapes bundled application")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--server", action="store_true", help="Run without a desktop window")
+    modes.add_argument("--wait-for-server", action="store_true",
+                       help="Open the desktop window when the boot service is ready")
     modes.add_argument("--install-media", action="store_true", help="Populate/repair Commons Birdsong")
     modes.add_argument("--user-guide", action="store_true", help="Open the included PDF guide")
     modes.add_argument("--version", action="store_true", help="Print the app version")
@@ -200,7 +202,8 @@ def main(argv=None) -> int:
             if os.environ.get("GAIA_SCAPE_INSTALL_BIRDSONG", "yes") != "no":
                 threading.Thread(target=_install_media, daemon=True, name="birdsong-setup").start()
             from .desktop import main as desktop_main
-            return desktop_main(on_shutdown=stop_owned_renderer)
+            return desktop_main(on_shutdown=stop_owned_renderer,
+                                wait_for_server=options.wait_for_server)
         except Exception:
             import traceback
             traceback.print_exc()
