@@ -84,7 +84,8 @@ On Windows use a dedicated venv with its `Scripts\python.exe`, and install
 **Inno Setup 6**. On Linux use Debian 12/bookworm's system Python with
 `python3 -m venv --system-site-packages ...` after installing `python3-gi`,
 GTK 3, and WebKitGTK 4.1 development/runtime packages. This includes the GTK
-bindings in the bundle without requiring Python on the destination machine.
+Python bindings in the bundle. GTK, WebKitGTK, their native dependencies, and
+their GI typelibs come from the destination system's Debian packages.
 
 Run the **Build installer apps** GitHub Actions workflow manually to verify
 macOS ARM64 and Intel, Windows x64, Linux amd64, and Linux ARM64/Pi packaging.
@@ -94,7 +95,8 @@ distributions with glibc 2.36 or newer, including 64-bit Raspberry Pi OS.
 
 Each build smoke-tests the actual frozen console helper with temporary data,
 a real native NetCDF decode in a worker subprocess, offline HTTP routes, web
-assets, and the included PDF. Native desktop interaction, audible output, and
+assets, and the included PDF. Linux builds also load the frozen pywebview GTK
+backend. Native desktop interaction, audible output, and
 the OS installation/upgrade UI still require checks on the target machines.
 Build manifests identify the build OS, Python, architecture, and installer hashes.
 Building on a newer macOS can raise the minimum supported macOS version.
