@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">Random</title>
+  <rect width="512" height="512" fill="#17312c"/>
+  <circle cx="256" cy="256" r="190" fill="#24453e"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="22">
+    <path d="M124 170h39c71 0 112 172 181 172h38m-35-35 35 35-35 35" stroke="#7bb7ad"/>
+    <path d="M124 342h39c71 0 112-172 181-172h38m-35-35 35 35-35 35" stroke="#ddc38d"/>
+  </g>
+</svg>

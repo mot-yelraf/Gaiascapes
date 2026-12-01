@@ -14,7 +14,7 @@ let lastLightningIntensityUpdate = 0;
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const MARINE_BACKGROUNDS = ["whale_song", "dolphin_calls"];
 const MAMMAL_BACKGROUNDS = {bear_calls: "Bears", feline_calls: "Feline Calls", canine_calls: "Canine Calls", elephant_calls: "Elephants", primate_calls: "Primates"};
-const RECORDED_BACKGROUNDS = ["birdsong", "frog_calls", ...MARINE_BACKGROUNDS, ...Object.keys(MAMMAL_BACKGROUNDS)];
+const RECORDED_BACKGROUNDS = ["birdsong", "frog_calls", ...MARINE_BACKGROUNDS, ...Object.keys(MAMMAL_BACKGROUNDS), "waterfall"];
 const FORECAST_BACKGROUNDS = ["ocean_swell", "storm_potential"];
 let deviceListening = false;
 let deviceMuted = false;
@@ -961,7 +961,8 @@ function birdsongDownloadMessage(progress) {
 }
 
 function updateBackgroundStatus(event, recordingStatuses = {}, downloadProgress = latestBirdsongDownload) {
-  const selection = document.querySelector('[data-status-card="background"]').dataset.sound;
+  const sound = document.querySelector('[data-status-card="background"]').dataset.sound;
+  const selection = sound === "random" ? event?.kind : sound;
   const downloadMessage = selection === "birdsong" && byId("birdsongProvider")?.value === "wikimedia_commons"
     ? birdsongDownloadMessage(downloadProgress) : "";
   if (downloadMessage) {
@@ -1001,6 +1002,7 @@ function eventKindLabel(kind) {
     frog_calls: "Frog Calls",
     whale_song: "Whale Song",
     dolphin_calls: "Dolphin Calls",
+    waterfall: "Waterfall",
     ...MAMMAL_BACKGROUNDS,
   };
   return labels[kind] ? uiText(labels[kind]) : instrumentLabel(kind);
@@ -1240,6 +1242,7 @@ const EVENT_PALETTES = {
   birdsong: ["#355c37", "#467847", "#5a965a", "#75b873", "#99d493"],
   whale_song: ["#204755", "#326579", "#538f9d", "#85b5bb", "#b9d4cc"],
   dolphin_calls: ["#285360", "#3f7b89", "#64a0aa", "#98c5c5", "#c4ded5"],
+  waterfall: ["#225d61", "#3f8a86", "#74b8ad", "#b4d8cc", "#dfebe3"],
   frog_calls: ["#365331", "#537544", "#73964e", "#96b765", "#bed58b"],
   default: ["#476352", "#567966", "#679079", "#7ca68d", "#96bba1"],
 };
@@ -1339,7 +1342,8 @@ async function updateStatus() {
     const continuous = status.live.mode === "continuous";
     const previewingRecording = Date.now() < recordingPreviewUntil;
     const recordingDisabled = recordingKind && status.sources?.[`${recordingKind}_enabled`] === false;
-    const selectedBackground = status.live.background_instrument ?? byId("backgroundInstrument")?.value;
+    const selectedBackground = status.live.active_background_instrument
+      ?? status.live.background_instrument ?? byId("backgroundInstrument")?.value;
     const selectedDisabled = status.sources?.[`${selectedBackground}_enabled`] === false;
     const replacingWithRecording = RECORDED_BACKGROUNDS.includes(selectedBackground) && !selectedDisabled;
     const playingForecast = !recordingKind && FORECAST_BACKGROUNDS.includes(selectedBackground);
@@ -1350,7 +1354,8 @@ async function updateStatus() {
     }
     const active = continuous && status.live.running;
     byId("cueCount").textContent = uiText("{count} cues", {count: status.live.played_count});
-    globalThis.gaiascapesControls?.setPlaying(active, status.live.previous_recording_available);
+    globalThis.gaiascapesControls?.setPlaying(active, status.live.previous_recording_available,
+      status.live.background_instrument === "random", status.live.recent_recordings);
     if (historyChanged) await updateEvents();
   } catch (error) {
     message(error.message, true);
@@ -1459,6 +1464,8 @@ async function updateEvents() {
 }
 
 function instrumentLabel(instrument) {
+  if (instrument === "random") return uiText("Random");
+  if (instrument === "waterfall") return uiText("Waterfall");
   if (MAMMAL_BACKGROUNDS[instrument]) return uiText(MAMMAL_BACKGROUNDS[instrument]);
   if (instrument === "tidal_bell") return uiText("Tidal Tone");
   if (instrument === "seismic_bells") return uiText("Seismic Tone");
@@ -1614,18 +1621,21 @@ setInterval(() => {
   if (interrupted) recoverAfterWake();
 }, 5000);
 
-async function startPlayback(recordingStep = null) {
+async function startPlayback(recordingStep = null, mediaUrl = null) {
   try {
+    const background = byId("backgroundInstrument")?.value;
     if (!deviceMuted && (localRecordingPlayback || deviceListening)
-        && (recordingStep || RECORDED_BACKGROUNDS.includes(byId("backgroundInstrument")?.value)
+        && (recordingStep || background === "random" || RECORDED_BACKGROUNDS.includes(background)
           || globalThis.recordingAnnouncements?.enabled())) {
       await recordingNormalizer.resume();
     }
-    const endpoint = recordingStep ? `/api/recordings/${recordingStep}-image?play=true` : "/api/live/start";
+    const endpoint = mediaUrl ? "/api/recordings/recent/play"
+      : recordingStep ? `/api/recordings/${recordingStep}-image?play=true` : "/api/live/start";
     if (recordingStep) stopRecordingPlayback();
-    await request(endpoint, {method: "POST", body: "{}"});
+    await request(endpoint, {method: "POST", body: mediaUrl ? JSON.stringify({media_url: mediaUrl}) : "{}"});
     if (recordingStep === "previous") message(uiText("Playing previous recording."));
-    else if (recordingStep === "next") message(uiText("Playing next recording."));
+    else if (recordingStep === "next") message(uiText(background === "random" ? "Playing next sound." : "Playing next recording."));
+    else if (recordingStep === "recent") message(uiText("Replaying recording."));
     else message(uiText("Continuous environmental sound is running with the selected global background."));
     await updateStatus();
     return true;
@@ -2296,7 +2306,7 @@ function initializeSettings() {
               ? "lightning_flash"
               : "earthquake"));
         if (!deviceMuted && (localRecordingPlayback || deviceListening)
-            && RECORDED_BACKGROUNDS.includes(kind)) {
+            && (kind === "random" || RECORDED_BACKGROUNDS.includes(kind))) {
           await recordingNormalizer.resume();
         }
         const payload = await request("/api/instruments/preview", {
@@ -2407,6 +2417,7 @@ function initializeSettings() {
           frog_calls_enabled: byId("sourceFrogCalls").checked,
           whale_song_enabled: byId("sourceWhaleSong").checked,
           dolphin_calls_enabled: byId("sourceDolphinCalls").checked,
+          waterfall_enabled: byId("sourceWaterfall").checked,
           ...Object.fromEntries(Object.keys(MAMMAL_BACKGROUNDS).map(kind => [`${kind}_enabled`, byId(`source_${kind}`).checked])),
           birdsong_provider: byId("birdsongProvider").value,
           xeno_canto_api_key: byId("xenoCantoApiKey").value,
@@ -2423,8 +2434,9 @@ function initializeSettings() {
       globalThis.recordingAnnouncements?.configure(audioSettings);
       // Retry a missing local player from the held snapshot after a save.
       // Keep a healthy player running when only gains or display choices change.
+      const savedBackground = audioSettings.instrument_slots.background;
       if (!deviceMuted && (!recordingAudio || recordingAudio.ended) && !pendingRecordingAudio
-          && RECORDED_BACKGROUNDS.includes(audioSettings.instrument_slots.background)) {
+          && (savedBackground === "random" || RECORDED_BACKGROUNDS.includes(savedBackground))) {
         lastPlayedRecordingSequence = null;
         observedCueSequence = null;
         cuePollController?.abort();

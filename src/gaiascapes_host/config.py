@@ -52,11 +52,12 @@ EVENT_VOICE_OPTIONS = (
     "test_tone",
     "none",
 )
+FIXED_RECORDING_KINDS = (*MAMMAL_KINDS, "waterfall")
 BACKGROUND_INSTRUMENT_OPTIONS = (
-    "ocean_swell", "storm_potential", "birdsong", "frog_calls", "whale_song", "dolphin_calls", *MAMMAL_KINDS, "none"
+    "ocean_swell", "storm_potential", "birdsong", "frog_calls", "whale_song", "dolphin_calls", *FIXED_RECORDING_KINDS, "random", "none"
 )
 EVENT_INSTRUMENT_OPTIONS = {
-    **{kind: (kind, "none") for kind in MAMMAL_KINDS},
+    **{kind: (kind, "none") for kind in FIXED_RECORDING_KINDS},
     "earthquake": ("earthquake", "seismic_bells", "test_tone", "none"),
     "ocean_swell": ("ocean_swell", "none"),
     "tide_turn": ("tidal_bell", "none"),
@@ -265,6 +266,7 @@ class AppConfig:
     elephant_calls_enabled: bool = True
     bear_calls_enabled: bool = True
     primate_calls_enabled: bool = True
+    waterfall_enabled: bool = True
     frog_calls_enabled: bool = True
     frog_calls_locations: list[dict] = field(default_factory=default_frog_locations)
     birdsong_enabled: bool = True
@@ -436,7 +438,7 @@ class AppConfig:
             if not isinstance(getattr(self, f"{kind}_enabled"), bool):
                 raise ValueError(f"{kind} enabled must be a boolean")
             setattr(self, f"{kind}_regions", validate_regions(getattr(self, f"{kind}_regions"), kind))
-        for kind in MAMMAL_KINDS:
+        for kind in FIXED_RECORDING_KINDS:
             if type(getattr(self, f"{kind}_enabled")) is not bool:
                 raise ValueError(f"{kind} enabled setting must be a boolean")
         if not isinstance(self.frog_calls_enabled, bool):
@@ -494,9 +496,9 @@ class AppConfig:
         """Return each independently selected voice triggered by an event kind."""
         return tuple(instrument for instrument, _gain in self.voices_for_event(kind))
 
-    def background_mappings(self) -> dict[str, str]:
-        """Return renderer mappings for the one selected persistent background."""
-        background = self.event_instruments["background"]
+    def background_mappings(self, *, selection: str | None = None) -> dict[str, str]:
+        """Return renderer mappings for the configured or resolved background."""
+        background = self.event_instruments["background"] if selection is None else selection
         return {
             "earthquake": "none",
             "tide_turn": "none",
@@ -507,7 +509,7 @@ class AppConfig:
             "birdsong": "birdsong" if background == "birdsong" and self.birdsong_enabled else "none",
             "frog_calls": "frog_calls" if background == "frog_calls" and self.frog_calls_enabled else "none",
             **{kind: kind if background == kind and getattr(self, f"{kind}_enabled") else "none"
-               for kind in (*MARINE_KINDS, *MAMMAL_KINDS)},
+               for kind in (*MARINE_KINDS, *FIXED_RECORDING_KINDS)},
         }
 
     def _migrate_legacy_instruments(self) -> None:
