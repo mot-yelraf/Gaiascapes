@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">Waterfall</title>
+  <rect width="512" height="512" fill="#142a28"/>
+  <path fill="#284840" d="M0 176 115 86l94 37 86-43 109 43 108-49v334H0z"/>
+  <path fill="#3b5d50" d="m0 222 121-74 80 38 118-43 93 38 100-44v235H0z"/>
+  <path fill="#1d3935" d="m0 321 126-53 68 28 115-59 102 36 101-31v190H0z"/>
+  <path fill="#559b94" d="M208 131q54 22 100-4l-17 53-19 161q-2 32 50 63H157q57-32 53-69l11-157z"/>
+  <path fill="#a5d2bd" d="M235 142q23 7 52-4l-17 52-13 153q-1 28 22 49h-67q26-22 28-54l8-152z"/>
+  <path fill="#2a6868" d="M0 403q112-41 204-16 62 17 116-2 95-32 192 9v118H0z"/>
+  <path fill="none" stroke="#c6e5d2" stroke-linecap="round" stroke-width="9" d="M198 396q60 18 110-2m-138 36q87 26 173-2"/>
+  <path fill="none" stroke="#77aaa0" stroke-linecap="round" stroke-width="6" d="M59 449q39-9 80 1m217 17q48-17 94-8"/>
+</svg>

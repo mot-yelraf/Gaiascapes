@@ -245,6 +245,13 @@ CC BY-NC recordings are restricted to noncommercial use. Freesound MP3 previews
 retain their source licenses. Conversion to a browser-compatible format does
 not change the source recording's license.
 
+### Waterfall, stream, and river recordings
+
+The Waterfall catalog bundles 27 Freesound high-quality MP3 derivatives.
+Each file retains the original recording's CC0 1.0, CC BY 4.0, or CC BY 3.0
+license. The [Waterfall recording credits](src/gaiascapes_host/recordings/WATERFALL_CREDITS.md)
+identify each recording, creator, source, and license.
+
 ### Project assets
 
 Except for the Natural Earth map data and attributed recordings identified above, Gaiascapes's icons,

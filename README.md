@@ -160,6 +160,21 @@ PYTHONPATH=src python scripts/audit_recorded_catalogs.py --config /path/to/data/
 On upgrade, complete legacy marine defaults expand to the new 19-site catalogs;
 custom site subsets are preserved. Restore defaults includes all 19 sites again.
 
+The **Waterfall** tile in Sound Sources enables 27 bundled recordings of
+waterfalls, streams, and rivers. Select **Waterfall** as the Background in
+Sound Choices to preview or rotate through the recordings. Playback uses the
+bundled MP3s. The map uses the published recording pin or an approximate site,
+and the app displays a Wikipedia image when the catalog has a matching article.
+See the [recording credits](src/gaiascapes_host/recordings/WATERFALL_CREDITS.md).
+
+Choose **Random** as the Background in Sound Choices to rotate among enabled
+recording sources and available Open-Meteo sounds. Each recording plays through,
+and forecast sounds keep their usual playback duration before the next choice.
+Use **Next sound** to skip ahead at any time.
+**Previous recording** steps back through Random's recording history, and
+**Recent recordings** lets you replay an entry directly. The list keeps up to
+five distinct recordings from the current session.
+
 The Birdsong tile in Sound Sources enables archived recordings and selects
 Wikimedia Commons or Xeno-canto. For Xeno-canto, enter a personal API key there.
 Select Birdsong as the Background in Instruments to control volume and preview it.

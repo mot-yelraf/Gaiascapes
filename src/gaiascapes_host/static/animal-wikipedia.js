@@ -88,6 +88,7 @@ globalThis.animalWikipedia = (() => {
   picture.addEventListener("load", refreshPointer);
 
   function subject(event) {
+    if (event?.kind === "waterfall") return event.traits?.wikipedia_title || "";
     if (!["birdsong", "frog_calls", "whale_song", "dolphin_calls", "bear_calls", "feline_calls", "canine_calls", "elephant_calls", "primate_calls"].includes(event?.kind)) return "";
     const traits = event.traits || {};
     if (traits.wikipedia_title || traits.scientific_name) return traits.wikipedia_title || traits.scientific_name;
@@ -138,9 +139,9 @@ globalThis.animalWikipedia = (() => {
       ? {...page, language} : null;
   }
 
-  async function articleFor(title, language, signal) {
-    const english = await fetchArticle("en", title, signal, language === "en" ? null : language);
-    const link = english?.langlinks?.[0]?.title;
+  async function articleFor(title, language, signal, sourceLanguage) {
+    const original = await fetchArticle(sourceLanguage, title, signal, language === sourceLanguage ? null : language);
+    const link = original?.langlinks?.[0]?.title;
     if (link) {
       const localized = await fetchArticle(language, link, signal).catch(error => {
         if (signal.aborted) throw error;
@@ -148,22 +149,26 @@ globalThis.animalWikipedia = (() => {
       });
       if (localized?.extract) return localized;
     }
-    if (!english?.extract) throw new Error(uiText("No matching article"));
-    return english;
+    if (!original?.extract) throw new Error(uiText("No matching article"));
+    return original;
   }
 
   async function update(event) {
     currentEvent = event;
     refreshPointer();
     const title = subject(event);
+    const articleLanguage = event?.traits?.wikipedia_language;
+    const sourceLanguage = event?.kind === "waterfall" && /^[a-z]{2,3}$/.test(articleLanguage)
+      ? articleLanguage : "en";
+    const subjectKey = title ? `${sourceLanguage}:${title}` : "";
     const supplied = event?.traits?.picture;
     const localPicture = /^\/user-recording-media\/[0-9a-f]{64}\.(?:jpe?g|png|webp)$/.test(supplied?.url) ? supplied.url : "";
     const longitude = event?.longitude;
     const side = typeof longitude === "number" && longitude < 0 ? "west" : "east";
     panel.dataset.hemisphere = side;
     panel.closest("main").dataset.animalSide = side;
-    if (title === current && localPicture === currentPicture) return;
-    current = title;
+    if (subjectKey === current && localPicture === currentPicture) return;
+    current = subjectKey;
     currentPicture = localPicture;
     controller?.abort();
     close();
@@ -202,14 +207,14 @@ globalThis.animalWikipedia = (() => {
     const timeout = setTimeout(() => requestController.abort(), 12000);
     try {
       const language = uiLocale.language || "en";
-      const key = `${language}:${title}`;
+      const key = `${language}:${subjectKey}`;
       let page = cache.get(key);
       if (!page) {
-        page = await articleFor(title, language, requestController.signal);
+        page = await articleFor(title, language, requestController.signal, sourceLanguage);
         cache.set(key, page);
         if (cache.size > 64) cache.delete(cache.keys().next().value);
       }
-      if (current !== title || controller !== requestController) return;
+      if (current !== subjectKey || controller !== requestController) return;
       heading.textContent = page.title;
       content.textContent = page.extract;
       const articleTag = page.language === "zh" ? "zh-Hans" : page.language;
@@ -220,9 +225,10 @@ globalThis.animalWikipedia = (() => {
       const articleBase = page.language === "zh" ? "zh.wikipedia.org/zh-hans" : `${page.language}.wikipedia.org/wiki`;
       source.href = `https://${articleBase}/${encodeURIComponent(page.title.replaceAll(" ", "_"))}`;
       const languageFallback = page.language !== language;
-      source.textContent = languageFallback ? uiText("Wikipedia contributors · English article and attribution")
+      const englishFallback = languageFallback && page.language === "en";
+      source.textContent = englishFallback ? uiText("Wikipedia contributors · English article and attribution")
         : uiText("Wikipedia contributors · Original article and attribution");
-      const captionTitle = languageFallback ? uiText("{title} (English article)", {title: page.title}) : page.title;
+      const captionTitle = englishFallback ? uiText("{title} (English article)", {title: page.title}) : page.title;
       caption.textContent = uiText("{title} · Wikipedia", {title: captionTitle});
       button.disabled = false;
       button.setAttribute("aria-label", uiText("Read Wikipedia: {title}", {title: page.title}));
@@ -244,7 +250,7 @@ globalThis.animalWikipedia = (() => {
         caption.textContent = uiText("{value1} · No Wikipedia image · Read article", {value1: captionTitle});
       }
     } catch (error) {
-      if (current === title && controller === requestController) {
+      if (current === subjectKey && controller === requestController) {
         caption.textContent = uiText("{value1} · Wikipedia unavailable. Click to retry.", {value1: title});
         button.disabled = true;
         credit.textContent = uiText("Retry Wikipedia");

@@ -10,7 +10,7 @@ import time
 from .mammals import MAMMAL_KINDS
 
 
-BACKGROUND_HISTORY_KINDS = frozenset({"ocean_swell", "storm_potential", "birdsong", "frog_calls", "whale_song", "dolphin_calls", *MAMMAL_KINDS})
+BACKGROUND_HISTORY_KINDS = frozenset({"ocean_swell", "storm_potential", "birdsong", "frog_calls", "whale_song", "dolphin_calls", *MAMMAL_KINDS, "waterfall"})
 HIDDEN_HISTORY_KINDS = frozenset({"lightning_flash"})
 
 

@@ -22,13 +22,14 @@ from gaiascapes.score import ScoreCue, build_score, event_duration, swell_period
 
 from .capture import EventStore
 from .contracts import EventProvider
+from .bundled_recordings import BundledRecordingClient, WATERFALL_CATALOG
 from .mammals import MAMMAL_KINDS, MAMMAL_LABELS, MammalRecordingClient
 from .sanctsound import MARINE_KINDS, SanctSoundClient
 from .commons_birdsong import CommonsBirdsongClient
 from .birdsong_cache import read_download_progress
 from .xeno_canto import NoRecordingsError, XenoCantoClient
 from .user_recordings import UserRecordingLibrary
-from .config import AppConfig, EVENT_INSTRUMENT_OPTIONS, SUPPORTED_SOURCES, EVENT_KIND_BY_VOICE
+from .config import AppConfig, EVENT_INSTRUMENT_OPTIONS, FIXED_RECORDING_KINDS, SUPPORTED_SOURCES, EVENT_KIND_BY_VOICE
 from .eumetsat_li import EumetsatLiClient
 from .open_meteo import (
     OpenMeteoMarineClient,
@@ -47,12 +48,15 @@ from .worker import call_client, supports_isolation
 from .performance import PerformancePlayer, cue_with_gain
 from .usgs import UsgsClient
 
+FORECAST_SOURCE_BY_KIND = {"ocean_swell": "open_meteo_marine", "storm_potential": "open_meteo_storm"}
+
 
 CUE_LONG_POLL_SECONDS = 2.0
 FORECAST_ANNOUNCEMENT_JOIN_SECONDS = 1.0
 FORECAST_ANNOUNCEMENT_TIMEOUT_SECONDS = 46.0
 RECORDING_PROGRESS_TIMEOUT_SECONDS = 90.0
 RECORDING_HISTORY_LIMIT = 64
+RECENT_RECORDING_LIMIT = 5
 EMITTED_CUE_LIMIT = 10000
 LOGGER = logging.getLogger("uvicorn.error")
 GLM_SONIFICATION_TIME_SCALE = 1.0
@@ -196,6 +200,10 @@ class GaiascapesService:
         )
         for kind in MAMMAL_KINDS:
             setattr(self, kind, MammalRecordingClient(self.data_dir, kind))
+        self.waterfall = BundledRecordingClient(self.data_dir, "waterfall", WATERFALL_CATALOG)
+        self._random_background = "none"
+        self._random_forecast_ends_at: float | None = None
+        self._random_skip_requested = False
         self.renderer = OscRenderer(
             config.osc_host,
             config.osc_port,
@@ -227,7 +235,7 @@ class GaiascapesService:
         self._glm_capture_lock = asyncio.Lock()
         self._live_play_lock = asyncio.Lock()
         self._ambient_cursors = {
-            kind: 0 for kind in ("ocean_swell", "storm_potential", "birdsong", "frog_calls", *MARINE_KINDS, *MAMMAL_KINDS)
+            kind: 0 for kind in ("ocean_swell", "storm_potential", *RECORDED_KINDS)
         }
         self._location_orders = {}
         self._staged_recording = None
@@ -235,16 +243,17 @@ class GaiascapesService:
         self._recording_prefetch: _RecordingPrefetch | None = None
         self._recording_status = {
             kind: {"state": "idle", "error": ""}
-            for kind in ("birdsong", "frog_calls", *MARINE_KINDS, *MAMMAL_KINDS)
+            for kind in RECORDED_KINDS
         }
         self._recording_history = {kind: _RecordingHistory() for kind in self._recording_status}
+        self._recent_recordings = _RecordingHistory(events=deque(maxlen=RECENT_RECORDING_LIMIT))
         self._recording_sequences = {}
         self._recording_progress = {}
         self._recording_watchdog_task = None
         self._recording_payloads = {}
         self._recording_decode_failures = {}
         self._quarantined_recordings = set()
-        self._recording_fetch_locks = {kind: asyncio.Lock() for kind in ("birdsong", "frog_calls", *MARINE_KINDS, *MAMMAL_KINDS)}
+        self._recording_fetch_locks = {kind: asyncio.Lock() for kind in RECORDED_KINDS}
         self._recording_advance = asyncio.Event()
         self._swell_ends_at: float | None = None
         self._last_continuous_cycle_at = time.time()
@@ -537,6 +546,9 @@ class GaiascapesService:
             self._recording_sequences.clear()
             self._recording_progress.clear()
             self._continuous_task = None
+            if self.config.event_instruments["background"] == "random":
+                self._set_random_background("none")
+                self._random_skip_requested = False
             self._glm_sonification_task = None
             self._glm_replaying_cached_field = False
             self._mtg_sonification_tasks.clear()
@@ -781,7 +793,13 @@ class GaiascapesService:
         pending_forecast = self._forecast_announcement
         instrument_slots = self.config.instrument_slots()
         background = instrument_slots["background"]
+        active_background = self._active_background_kind()
+        latest_background = (self._staged_recording[1].as_dict() if self._staged_recording
+                             else self._latest_emitted_event("background"))
+        if background == "random" and latest_background and latest_background["kind"] != active_background:
+            latest_background = None
         recording_history = self._recording_history.get(background)
+        recent = self._recent_recordings
         return {
             "capture": {
                 "polling": any(self.polling.running(source) for source in SUPPORTED_SOURCES if source != "noaa_glm"),
@@ -795,8 +813,7 @@ class GaiascapesService:
                 "latest_sequence": self._cue_sequence,
                 "latest_location": self._latest_sound_location,
                 "latest_background_location": self._latest_background_location,
-                "latest_background_event": (self._staged_recording[1].as_dict() if self._staged_recording
-                                            else self._latest_emitted_event("background")),
+                "latest_background_event": latest_background,
                 "forecast_announcement_event": pending_forecast.event if pending_forecast else None,
                 "latest_event": self._latest_emitted_event("event"),
                 "latest_earthquake_event": latest_earthquake,
@@ -812,11 +829,19 @@ class GaiascapesService:
                 "last_error": self.continuous_last_error,
                 "interval_seconds": self.config.continuous_interval_seconds,
                 "background_instrument": background,
+                "active_background_instrument": active_background,
                 "instrument_slots": instrument_slots,
+                "recent_recordings": [
+                    {"media_url": visit.traits["media_url"], "title": visit.traits.get("title", ""),
+                     "place": visit.traits.get("place", "")}
+                    for visit in reversed(recent.events) if self._can_replay_recording(visit)
+                ],
                 "previous_recording_available": (
-                    recording_history is not None
-                    and bool(self._instruments_for_kind(background))
-                    and recording_history.find(-1, self._quarantined_recordings) is not None
+                    self._previous_recent_recording() is not None if background == "random" else (
+                        recording_history is not None
+                        and bool(self._instruments_for_kind(background))
+                        and recording_history.find(-1, self._quarantined_recordings) is not None
+                    )
                 ),
                 "location_strategy": "background_rotation_with_due_events",
             },
@@ -828,7 +853,7 @@ class GaiascapesService:
                 "frog_calls_enabled": self.config.frog_calls_enabled,
                 "recordings": {kind: dict(value) for kind, value in self._recording_status.items()},
                 "birdsong_download": read_download_progress(self.data_dir),
-                **{f"{kind}_enabled": getattr(self.config, f"{kind}_enabled") for kind in (*MARINE_KINDS, *MAMMAL_KINDS)},
+                **{f"{kind}_enabled": getattr(self.config, f"{kind}_enabled") for kind in (*MARINE_KINDS, *FIXED_RECORDING_KINDS)},
                 "health": source_health,
                 "recovery": self._overall_recovery_status(source_health),
             },
@@ -910,7 +935,7 @@ class GaiascapesService:
         if candidate.sound_location_order != self.config.sound_location_order:
             self._location_orders.clear()
         changed_kinds = set()
-        for kind in MAMMAL_KINDS:
+        for kind in FIXED_RECORDING_KINDS:
             if getattr(candidate, f"{kind}_enabled") != getattr(self.config, f"{kind}_enabled"):
                 changed_kinds.add(kind)
         for kind in MARINE_KINDS:
@@ -964,24 +989,32 @@ class GaiascapesService:
                 self.mtg_li.set_credentials(*credentials)
         for item in fields(AppConfig):
             setattr(self.config, item.name, getattr(candidate, item.name))
-        if previous_background != self.config.instrument_slots()["background"]:
+        selected_background = self.config.event_instruments["background"]
+        if previous_background != selected_background:
             # An abandoned visit must not hold a reselected sound until its
             # progress watchdog expires. Preserve each kind's rotation cursor.
             self._recording_sequences.clear()
             self._recording_progress.clear()
             self._recording_payloads.clear()
+            self._set_random_background("none")
+            self._random_skip_requested = False
+        random_source = FORECAST_SOURCE_BY_KIND.get(self._random_background)
+        if (self._random_background in changed_kinds
+                or (random_source and random_source not in self.config.enabled_sources)):
+            self._set_random_background("none")
         # Reconnecting players must receive the saved gain for a held recording.
         for kind, cue in self._recording_payloads.items():
             if cue["sequence"] == self._recording_sequences.get(kind):
                 cue["volume"] = self.config.instrument_volumes["background"]
         self.glm.sonification_sample_stride = self.config.lightning_sample_rate
-        self.renderer.instrument_mappings = self.config.background_mappings()
+        self.renderer.instrument_mappings = self._background_mappings()
         for source in set(self.config.enabled_sources) - previous_sources:
             self._source_recovery[source] = _SourceRecovery(
                 last_data_at=self._source_recovery[source].last_data_at
             )
         if self._staged_recording and (self._staged_recording[1].kind in changed_kinds
-                or candidate.instrument_slots()["background"] != self._staged_recording[1].kind):
+                or (selected_background != self._staged_recording[1].kind
+                    and (selected_background != "random" or previous_background != "random"))):
             self._staged_recording = None
         if changed_kinds:
             self._emitted_cues = deque(
@@ -1041,6 +1074,9 @@ class GaiascapesService:
                 selected_background = self.config.instrument_slots()["background"]
                 if (previous_background != selected_background
                         or selected_background in changed_kinds
+                        or (selected_background == "random" and (
+                            "enabled_sources" in changes or changed_kinds or previous_volumes != self.config.instrument_volumes
+                        ))
                         or previous_order != self.config.sound_location_order):
                     self._discard_recording_prefetch()
                     self._prepare_next_recording(selected_background)
@@ -1061,13 +1097,28 @@ class GaiascapesService:
             raise ValueError("Unsupported audio output channel")
         instrument = str(instrument)
         kind = str(kind)
+        if kind == instrument == "random":
+            if output_channel not in {"preview", "background"}:
+                raise ValueError("Random is a background sound")
+            volume = _preview_volume(volume)
+            candidates = self._random_candidates(await self._forecast_background_groups(), preview=True)
+            random.shuffle(candidates)
+            for selected in candidates:
+                try:
+                    result = await self.preview_instrument(selected, selected, volume, output_channel)
+                except (OSError, RuntimeError, ValueError):
+                    continue
+                if result["played"]:
+                    return result
+            raise ValueError("No background sounds are available to preview")
         if kind not in EVENT_INSTRUMENT_OPTIONS:
             raise ValueError(f"Unsupported event kind: {kind}")
         if instrument not in EVENT_INSTRUMENT_OPTIONS[kind]:
             raise ValueError(f"Unsupported SuperCollider instrument for {kind}: {instrument}")
-        if kind in {"birdsong", "frog_calls", *MARINE_KINDS, *MAMMAL_KINDS}:
+        if kind in RECORDED_KINDS:
             label = {"birdsong": "Birdsong", "frog_calls": "Frog Calls",
-                     "whale_song": "Whale Song", "dolphin_calls": "Dolphin Calls", **MAMMAL_LABELS}[kind]
+                     "whale_song": "Whale Song", "dolphin_calls": "Dolphin Calls",
+                     "waterfall": "Waterfall", **MAMMAL_LABELS}[kind]
             if not getattr(self.config, f"{kind}_enabled"):
                 raise ValueError(f"Enable {label} in Sound Sources before previewing")
             additions = self.user_recordings.for_kind(kind)
@@ -1208,8 +1259,20 @@ class GaiascapesService:
             payload["forecast_announcement"] = {"sequence": pending.sequence, "event": pending.event}
         return payload
 
+    def skip_random_background(self) -> None:
+        """Request another Random background without interrupting live event sounds."""
+        if self.config.event_instruments["background"] != "random":
+            raise ValueError("Select Random as the background to skip sounds")
+        if self._random_background != "none":
+            self._random_skip_requested = True
+            if self._forecast_announcement is not None:
+                self._forecast_announcement.finished.set()
+        self._recording_advance.set()
+
     async def next_recording_image(self, *, previous: bool = False) -> dict:
         """Pause playback and stage an adjacent recording for inspection or Play."""
+        if previous and self.config.event_instruments["background"] == "random":
+            return await self.replay_recent_recording()
         async with self._settings_lock:
             kind = self.config.instrument_slots()["background"]
             if kind not in self._recording_status or not self._instruments_for_kind(kind):
@@ -1230,6 +1293,58 @@ class GaiascapesService:
                 self._remember_recording(kind, history, event, position)
                 self._staged_recording = (client, event)
                 return event.as_dict()
+
+    def _can_replay_recording(self, event: GaiaEvent) -> bool:
+        media_url = event.traits.get("media_url")
+        return (self.config.event_instruments["background"] in {"random", event.kind}
+                and getattr(self.config, f"{event.kind}_enabled")
+                and bool(media_url) and media_url not in self._quarantined_recordings)
+
+    def _previous_recent_recording(self) -> int | None:
+        history = self._recent_recordings
+        return next((index for index in range(history.position - 1, -1, -1)
+                     if self._can_replay_recording(history.events[index])), None)
+
+    async def replay_recent_recording(self, media_url: str | None = None) -> dict:
+        """Stage a recent recording without advancing its source's catalog cursor."""
+        async with self._settings_lock:
+            selection = self.config.event_instruments["background"]
+            if media_url is None and selection != "random":
+                raise ValueError("Select Random to replay a recent recording")
+            history = self._recent_recordings
+            position = self._previous_recent_recording() if media_url is None else next(
+                (index for index, event in enumerate(history.events)
+                 if event.traits["media_url"] == media_url and self._can_replay_recording(event)), None,
+            )
+            if position is None:
+                raise ValueError("No matching recent recording is available")
+            event = history.events[position]
+            await self.stop_continuous()
+            await self.player.stop()
+            async with self._playback_lifecycle_lock:
+                if event not in history.events:
+                    raise ValueError("The recording is no longer in recent history")
+                history.position = history.events.index(event)
+                if selection != "random":
+                    source_history = self._recording_history[event.kind]
+                    if event in source_history.events:
+                        source_history.position = source_history.events.index(event)
+                self._staged_recording = (getattr(self, event.kind), event)
+            return event.as_dict()
+
+    def _remember_recent_recording(self, event: GaiaEvent) -> None:
+        history = self._recent_recordings
+        if 0 <= history.position < len(history.events) and history.events[history.position] is event:
+            return
+        media_url = event.traits.get("media_url")
+        if not media_url:
+            return
+        for visit in history.events:
+            if visit.traits["media_url"] == media_url:
+                history.events.remove(visit)
+                break
+        history.events.append(event)
+        history.position = len(history.events) - 1
 
     def advance_recording(self, sequence: int, reason: str = "") -> bool:
         """Release the current recording after completion or a reported failure."""
@@ -1479,12 +1594,15 @@ class GaiascapesService:
         )
         self._emitted_cues.append(payload)
         if publish_background and cue.kind in self._recording_status:
+            self._remember_recent_recording(cue.event)
             payload["recording_rotation"] = True
             self._recording_payloads[cue.kind] = payload
             self._recording_sequences[cue.kind] = self._cue_sequence
             self._recording_progress[cue.kind] = (
                 -1.0, time.monotonic() + RECORDING_PROGRESS_TIMEOUT_SECONDS,
             )
+        elif publish_background and cue.kind in FORECAST_KINDS:
+            self._recent_recordings.position = len(self._recent_recordings.events)
         self._cue_event.set()
 
     def _start_glm_sonification(self, events, report="NOAA GLM playback") -> None:
@@ -1672,8 +1790,10 @@ class GaiascapesService:
             if not self.playback.enabled:
                 return
             timeout = self.config.continuous_interval_seconds
-            if self._swell_ends_at is not None:
-                timeout = max(0.0, self._swell_ends_at - loop.time())
+            forecast_end = (self._random_forecast_ends_at if self.config.event_instruments["background"] == "random"
+                            else self._swell_ends_at)
+            if forecast_end is not None:
+                timeout = max(0.0, forecast_end - loop.time())
             try:
                 await asyncio.wait_for(self._recording_advance.wait(), timeout=timeout)
             except asyncio.TimeoutError:
@@ -1696,10 +1816,19 @@ class GaiascapesService:
             self._location_orders[kind] = previous
         return round_number * count + previous[2][position]
 
-    async def play_next_ambient_layers(self) -> tuple[str, ...]:
-        """Rotate the background and play Event 2 only when a tide turn is due."""
-        self._expire_recordings()
-        cycle_at = time.time()
+    def _active_background_kind(self) -> str:
+        selection = self.config.event_instruments["background"]
+        return self._random_background if selection == "random" else selection
+
+    def _background_mappings(self) -> dict[str, str]:
+        return self.config.background_mappings(selection=self._active_background_kind())
+
+    def _set_random_background(self, kind: str) -> None:
+        self._random_background = kind
+        self._random_forecast_ends_at = None
+        self.renderer.instrument_mappings = self._background_mappings()
+
+    async def _forecast_background_groups(self) -> dict[str, list[GaiaEvent]]:
         background_events = await asyncio.to_thread(
             self.store.latest_events_by_kind_and_place,
             ("ocean_swell", "storm_potential"),
@@ -1713,45 +1842,124 @@ class GaiascapesService:
             groups[event.kind].append(event)
         for events_for_kind in groups.values():
             events_for_kind.sort(key=lambda event: str(event.traits.get("place", "")))
-        for kind in ("ocean_swell", "storm_potential"):
-            if not groups[kind]:
-                await asyncio.to_thread(self.renderer.stop_layer, kind)
-        selected = []
-        for kind in ("ocean_swell", "storm_potential"):
+        return groups
+
+    def _random_candidates(self, groups, *, preview=False) -> list[str]:
+        available = [
+            kind for kind in RECORDED_KINDS
+            if getattr(self.config, f"{kind}_enabled")
+            and (self.user_recordings.for_kind(kind) or (
+                not self._recording_requires_key(kind) and getattr(getattr(self, kind), "location_count", 1)
+            ))
+        ]
+        if self.renderer.enabled and (preview or self.config.instrument_volumes["background"] > 0):
+            available.extend(kind for kind, source in FORECAST_SOURCE_BY_KIND.items()
+                             if groups[kind] and source in self.config.enabled_sources)
+        return available
+
+    async def _select_background_event(self, kind, groups) -> GaiaEvent | None:
+        if not self._instruments_for_kind(kind):
+            return None
+        if kind in groups:
             choices = groups[kind]
-            if not choices or not self._instruments_for_kind(kind):
-                continue
-            cursor = self._ambient_cursors[kind]
-            selected.append(choices[self._ambient_location_index(kind, len(choices)) % len(choices)])
-            self._ambient_cursors[kind] = cursor + 1
-        for kind in ("birdsong", "frog_calls", *MARINE_KINDS, *MAMMAL_KINDS):
-            if not self._instruments_for_kind(kind) or kind in self._recording_sequences:
-                continue
-            recording_client = getattr(self, kind)
-            history = self._recording_history[kind]
-            staged = self._staged_recording
-            use_staged = staged is not None and staged[0] is recording_client
-            self._recording_status[kind] = {"state": "loading", "error": ""}
-            try:
-                if use_staged:
-                    recording_event = staged[1]
-                    self._staged_recording = None
-                else:
-                    recording_event, position = await self._next_recording(kind, recording_client, history)
-            except Exception as exc:
-                if history is self._recording_history[kind] and self._instruments_for_kind(kind):
-                    self._recording_status[kind] = {
-                        "state": "unavailable" if isinstance(exc, NoRecordingsError) else "error",
-                        "error": str(exc),
-                    }
-                    self._ambient_cursors[kind] += 1
-                    LOGGER.warning("%s recording retrieval failed; trying next selection: %s", kind, exc)
-                raise
+            if not choices:
+                return None
+            event = choices[self._ambient_location_index(kind, len(choices)) % len(choices)]
+            self._ambient_cursors[kind] += 1
+            return event
+        if kind not in RECORDED_KINDS or kind in self._recording_sequences:
+            return None
+        recording_client = getattr(self, kind)
+        history = self._recording_history[kind]
+        staged = self._staged_recording
+        use_staged = staged is not None and staged[0] is recording_client
+        self._recording_status[kind] = {"state": "loading", "error": ""}
+        try:
+            if use_staged:
+                recording_event = staged[1]
+                self._staged_recording = None
+            else:
+                recording_event, position = await self._next_recording(kind, recording_client, history)
+        except Exception as exc:
             if history is self._recording_history[kind] and self._instruments_for_kind(kind):
-                self._recording_status[kind] = {"state": "ready", "error": ""}
-                selected.append(recording_event)
-                if not use_staged:
-                    self._remember_recording(kind, history, recording_event, position)
+                self._recording_status[kind] = {
+                    "state": "unavailable" if isinstance(exc, NoRecordingsError) else "error",
+                    "error": str(exc),
+                }
+                self._ambient_cursors[kind] += 1
+                LOGGER.warning("%s recording retrieval failed; trying next selection: %s", kind, exc)
+            raise
+        if history is self._recording_history[kind] and self._instruments_for_kind(kind):
+            self._recording_status[kind] = {"state": "ready", "error": ""}
+            if not use_staged:
+                self._remember_recording(kind, history, recording_event, position)
+            return recording_event
+        return None
+
+    async def _select_random_background(self, groups) -> GaiaEvent | None:
+        staged = self._staged_recording
+        if staged is not None and self._can_replay_recording(staged[1]):
+            kind = staged[1].kind
+            self._set_random_background(kind)
+            return await self._select_background_event(kind, groups)
+        previous = self._random_background
+        if self._random_skip_requested:
+            self._random_skip_requested = False
+            self._random_forecast_ends_at = None
+            if (sequence := self._recording_sequences.get(previous)) is not None:
+                self.advance_recording(sequence)
+        candidates = self._random_candidates(groups)
+        if previous in self._recording_sequences or (
+            previous in candidates and self._random_forecast_ends_at is not None
+            and self._random_forecast_ends_at > asyncio.get_running_loop().time()
+        ):
+            return None
+
+        random.shuffle(candidates)
+        if len(candidates) > 1 and previous in candidates:
+            candidates.remove(previous)
+            candidates.append(previous)
+        # Stop the outgoing synth before a recording download or announcement.
+        if previous in groups and candidates[:1] != [previous]:
+            async with self._live_play_lock:
+                await asyncio.to_thread(self.renderer.stop_layer, previous)
+
+        for kind in candidates:
+            if self.config.event_instruments["background"] != "random":
+                return None
+            if kind not in self._random_candidates(groups):
+                continue
+            self._set_random_background(kind)
+            try:
+                event = await self._select_background_event(kind, groups)
+            except (OSError, RuntimeError, ValueError):
+                # Retrieval records the source error. Try another enabled background.
+                continue
+            if event is not None:
+                return event
+
+        if self.config.event_instruments["background"] == "random":
+            self._set_random_background("none")
+        return None
+
+    async def play_next_ambient_layers(self) -> tuple[str, ...]:
+        """Rotate the background and play Event 2 only when a tide turn is due."""
+        self._expire_recordings()
+        cycle_at = time.time()
+        groups = await self._forecast_background_groups()
+        selected = []
+        if self.config.event_instruments["background"] == "random":
+            background = await self._select_random_background(groups)
+            if background is not None:
+                selected.append(background)
+        else:
+            for kind, choices in groups.items():
+                if not choices:
+                    await asyncio.to_thread(self.renderer.stop_layer, kind)
+            for kind in (*groups, *RECORDED_KINDS):
+                background = await self._select_background_event(kind, groups)
+                if background is not None:
+                    selected.append(background)
         tide_events = await asyncio.to_thread(
             self.store.events_of_kinds_since,
             ("tide_turn",),
@@ -1784,9 +1992,7 @@ class GaiascapesService:
         durations = {
             "lightning_flash": 0.45 + (event.strength * 0.75),
             "storm_potential": ambient_duration,
-            "birdsong": ambient_duration,
-            "frog_calls": ambient_duration,
-            **{kind: ambient_duration for kind in (*MARINE_KINDS, *MAMMAL_KINDS)},
+            **{kind: ambient_duration for kind in RECORDED_KINDS},
         }
         if event.kind == "ocean_swell":
             period = swell_period_seconds(event)
@@ -1795,7 +2001,7 @@ class GaiascapesService:
             )
         source = build_score((event,), event.timestamp, 1.0, 1.0)[0]
         velocity = source.velocity
-        if event.kind in {"ocean_swell", "storm_potential", "birdsong", "frog_calls", *MARINE_KINDS, *MAMMAL_KINDS}:
+        if event.kind in BACKGROUND_HISTORY_KINDS:
             # SuperCollider maps 20..127 to amplitude 0.08..0.58. Convert
             # through that mapping so 75% means amplitude, not MIDI velocity.
             current_amplitude = 0.08 + ((source.velocity - 20) / 107.0 * 0.5)
@@ -1811,11 +2017,13 @@ class GaiascapesService:
             if not await self._announce_forecast_before_playing(event):
                 return 0
         async with self._live_play_lock:
-            if not self.playback.enabled:
+            if not self.playback.enabled or (
+                self._random_skip_requested and event.kind == self._random_background
+            ):
                 return 0
             persistent_background = (
                 event.kind in BACKGROUND_HISTORY_KINDS
-                and self.config.background_mappings()[event.kind] == event.kind
+                and self._background_mappings()[event.kind] == event.kind
             )
             render = (
                 self.renderer.update_layer if persistent_background else self.renderer.play
@@ -1826,12 +2034,15 @@ class GaiascapesService:
                 rendered_cue = cue_with_gain(cue, gain, channel, instrument=instrument)
                 rendered = (
                     True
-                    if event.kind in {"birdsong", "frog_calls", *MARINE_KINDS, *MAMMAL_KINDS}
+                    if event.kind in RECORDED_KINDS
                     else await render_call(render, rendered_cue, instrument)
                 )
                 if rendered is not False:
                     if persistent_background and event.kind == "ocean_swell":
                         self._swell_ends_at = asyncio.get_running_loop().time() + cue.duration
+                    if (persistent_background and event.kind in FORECAST_KINDS
+                            and self.config.event_instruments["background"] == "random"):
+                        self._random_forecast_ends_at = asyncio.get_running_loop().time() + cue.duration
                     if completed_voices is not None:
                         completed_voices.add(channel)
                     self._record_emitted_cue(
@@ -1866,11 +2077,11 @@ class GaiascapesService:
         """Resolve configured instruments and independent slot gains."""
         if kind in {"earthquake", "tide_turn", "lightning_flash"}:
             return self.config.voices_for_event(kind)
-        instrument = self.config.background_mappings().get(kind, "none")
+        instrument = self._background_mappings().get(kind, "none")
         gain = self.config.instrument_volumes["background"]
         # Muted recordings still need a player and completion acknowledgements
         # so their rotation can continue and later unmuting cannot strand it.
-        recorded = kind in {"birdsong", "frog_calls", *MARINE_KINDS, *MAMMAL_KINDS}
+        recorded = kind in RECORDED_KINDS
         return () if instrument == "none" or (gain <= 0 and not recorded) else ((instrument, gain),)
 
 
@@ -1927,7 +2138,7 @@ def _background_forecast_signature(event: GaiaEvent):
             "commons_page_id", "title", "creator", "license",
         ),
         "frog_calls": ("recording_id", "title", "creator", "license"),
-        **{kind: ("recording_id", "title", "creator", "license") for kind in (*MARINE_KINDS, *MAMMAL_KINDS)},
+        **{kind: ("recording_id", "title", "creator", "license") for kind in (*MARINE_KINDS, *FIXED_RECORDING_KINDS)},
     }[event.kind]
     return (
         round(event.strength, 6),

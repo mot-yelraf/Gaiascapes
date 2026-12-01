@@ -12,7 +12,7 @@
   <link rel="icon" href="/static/gaia-scape-icon.png?v={{ version }}" type="image/png">
 </head>
 <body data-local-playback="{{ 'true' if local_playback else 'false' }}">
-  {% set background_choices = (mammal_labels.items() | list) + [("birdsong", "Birdsong"), ("frog_calls", "Frog Calls"), ("whale_song", "Whale Song"), ("dolphin_calls", "Dolphin Calls"), ("ocean_swell", "Ocean Swells"), ("storm_potential", "Storm Outlook"), ("none", "None")] %}
+  {% set background_choices = (mammal_labels.items() | list) + [("birdsong", "Birdsong"), ("frog_calls", "Frog Calls"), ("whale_song", "Whale Song"), ("dolphin_calls", "Dolphin Calls"), ("waterfall", "Waterfall"), ("ocean_swell", "Ocean Swells"), ("storm_potential", "Storm Outlook"), ("random", "Random"), ("none", "None")] %}
   {% set event_choices = [("earthquake", "Earthquake"), ("natural_thunder", "Thunder"), ("seismic_bells", "Seismic Tone"), ("tidal_bell", "Tidal Tone"), ("none", "None")] %}
   {% set background_names = dict(background_choices) %}
   {% set event_names = dict(event_choices, lightning_glass="Lightning R2D2", test_tone="440 Hz Test Tone") %}
@@ -47,6 +47,10 @@
           <button id="nextButton" type="button" data-playback-action="next" aria-label="{{ tr('Play next recording') }}" title="{{ tr('Play next recording') }}"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M1 5 L12 12 L1 19 Z M12 5 L23 12 L12 19 Z"/></svg></button>
         </div>
         <button class="settings-trigger" type="button" data-open-settings aria-label="{{ tr('Settings') }}" title="{{ tr('Settings') }}"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill-rule="evenodd" d="M19.39,8.94 L19.79,10.20 L21.85,10.26 L21.85,13.74 L19.79,13.80 L19.39,15.06 L18.78,16.24 L20.19,17.74 L17.74,20.19 L16.24,18.78 L15.06,19.39 L13.80,19.79 L13.74,21.85 L10.26,21.85 L10.20,19.79 L8.94,19.39 L7.76,18.78 L6.26,20.19 L3.81,17.74 L5.22,16.24 L4.61,15.06 L4.21,13.80 L2.15,13.74 L2.15,10.26 L4.21,10.20 L4.61,8.94 L5.22,7.76 L3.81,6.26 L6.26,3.81 L7.76,5.22 L8.94,4.61 L10.20,4.21 L10.26,2.15 L13.74,2.15 L13.80,4.21 L15.06,4.61 L16.24,5.22 L17.74,3.81 L20.19,6.26 L18.78,7.76 Z M15.5,12 a3.5,3.5 0 1,0 -7,0 a3.5,3.5 0 1,0 7,0 Z"/></svg></button>
+        <details id="recentRecordings" class="recent-recordings" hidden>
+          <summary>{{ tr("Recent recordings") }}</summary>
+          <ol id="recentRecordingList"></ol>
+        </details>
         <span class="message playback-message" id="message" role="status"></span>
         <span id="playbackControlStatus" class="playback-control-status" role="status"></span>
         </div>
@@ -231,7 +235,7 @@
             </div>
           </section>
           <section class="settings-pane is-active" data-pane="sources">
-            <div class="pane-heading"><div><h3>{{ tr("Captured sound sources") }}</h3><p>{{ tr("Choose live Earth data feeds and archived animal recordings.") }}</p></div></div>
+            <div class="pane-heading"><div><h3>{{ tr("Captured sound sources") }}</h3><p>{{ tr("Choose live Earth data feeds and archived field recordings.") }}</p></div></div>
             {% macro source_recording_count(kind) %}
               <small class="source-recording-count" data-source-recording-count="{{ kind }}" title="{{ tr('Recording count unavailable') }}">—</small>
             {% endmacro %}
@@ -304,6 +308,16 @@
               </article>
               {% endif %}
               {% endfor %}
+            </div>
+            <div class="source-tile-grid source-tile-grid--background" role="group" aria-label="{{ tr('Flowing water') }}">
+              <article class="source-tile" aria-label="{{ tr('Waterfall') }}">
+                <div class="source-title source-title--with-actions">
+                  <label for="sourceWaterfall"><input id="sourceWaterfall" type="checkbox" aria-describedby="sourceWaterfallHint" {% if waterfall_enabled %}checked{% endif %}><strong>{{ tr("Waterfall") }}</strong></label>
+                  {{ source_recording_count("waterfall") }}
+                  <small class="source-hint" id="sourceWaterfallHint" role="tooltip">{{ tr("Bundled waterfall, stream, and river recordings from fixed sites.") }}</small>
+                </div>
+                <label class="source-art" for="sourceWaterfall" aria-label="{{ tr('Toggle {label}', label=tr('Waterfall')) }}"><img src="/static/sound-waterfall.svg" width="512" height="512" alt=""></label>
+              </article>
             </div>
             <div class="source-tile-grid source-tile-grid--background" role="group" aria-label="{{ tr('Open-Meteo') }}">
               <article class="source-tile" aria-label="{{ tr('Open-Meteo Storm Outlook') }}">
@@ -388,8 +402,9 @@
               <select id="{{ prefix }}Instrument" hidden aria-label="{{ tr('{label} sound', label=tr(label)) }}">
                 {% set legacy = instrument_slots[slot] not in options | map(attribute=0) | list %}
                 {% set choices = options + [(instrument_slots[slot], "Retired sound")] if legacy else options %}
+                {% set ordered_choices = (choices | rejectattr("0", "equalto", "random") | sort(attribute=1)) + (choices | selectattr("0", "equalto", "random") | list) %}
                 <option value="none" {% if instrument_slots[slot] == "none" %}selected{% endif %}>{{ tr("None") }}</option>
-                {% for instrument, name in choices | sort(attribute=1) if instrument != "none" %}<option value="{{ instrument }}" {% if instrument == instrument_slots[slot] %}selected{% if legacy %} data-legacy{% endif %}{% endif %}>{{ tr(name) }}</option>{% endfor %}
+                {% for instrument, name in ordered_choices if instrument != "none" %}<option value="{{ instrument }}" {% if instrument == instrument_slots[slot] %}selected{% if legacy %} data-legacy{% endif %}{% endif %}>{{ tr(name) }}</option>{% endfor %}
               </select>
               <div class="sound-picker" data-sound-picker data-select="{{ prefix }}Instrument" aria-label="{{ tr('{label} choices', label=tr(label)) }}">
                 <div class="sound-track" role="radiogroup" aria-label="{{ tr('{label} sound choices', label=tr(label)) }}"></div>

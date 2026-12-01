@@ -26,6 +26,7 @@ from .config import (
     DISPLAY_CHOICES,
     EVENT_KIND_BY_VOICE,
     EVENT_VOICE_OPTIONS,
+    FIXED_RECORDING_KINDS,
     default_forecast_locations,
     default_birdsong_locations,
     default_frog_locations,
@@ -76,7 +77,7 @@ def create_app(
     """Create an application, optionally disabling automatic provider lookups."""
     runtime_data = Path(data_dir) if data_dir is not None else resolve_data_dir()
     runtime_data.mkdir(parents=True, exist_ok=True)
-    for kind in ("birdsong", "frog_calls", *MARINE_KINDS, *MAMMAL_KINDS):
+    for kind in ("birdsong", "frog_calls", *MARINE_KINDS, *FIXED_RECORDING_KINDS):
         (runtime_data / "media" / kind).mkdir(parents=True, exist_ok=True)
     config_path = runtime_data / "config.json"
     config = AppConfig.load(config_path)
@@ -172,7 +173,7 @@ def create_app(
         name="frog-calls-media",
     )
 
-    for kind in (*MARINE_KINDS, *MAMMAL_KINDS):
+    for kind in (*MARINE_KINDS, *FIXED_RECORDING_KINDS):
         name = f'{kind.replace("_", "-")}-media'
         app.mount(f"/{name}", StaticFiles(directory=runtime_data / "media" / kind), name=name)
 
@@ -208,6 +209,7 @@ def create_app(
             lightning_sample_rate=config.lightning_sample_rate,
             whale_song_enabled=config.whale_song_enabled,
             dolphin_calls_enabled=config.dolphin_calls_enabled,
+            waterfall_enabled=config.waterfall_enabled,
             mammal_labels=MAMMAL_LABELS,
             mammal_enabled={kind: getattr(config, f"{kind}_enabled") for kind in MAMMAL_KINDS},
             frog_calls_enabled=config.frog_calls_enabled,
@@ -267,7 +269,7 @@ def create_app(
             "frog_calls": cached_recording_count(runtime_data, "frogs", config.frog_calls_locations),
             **{kind: sum(location["recording_count"] for location in available_locations(kind)
                          if location["id"] in getattr(config, f"{kind}_regions")) for kind in MARINE_KINDS},
-            **{kind: len(getattr(service, kind).recordings) for kind in MAMMAL_KINDS},
+            **{kind: len(getattr(service, kind).recordings) for kind in FIXED_RECORDING_KINDS},
             "user_recordings": {kind: len(service.user_recordings.for_kind(kind)) for kind in ANIMAL_KINDS},
         }
 
@@ -451,6 +453,10 @@ def create_app(
 
     async def step_recording_image(play: bool, *, previous: bool = False):
         try:
+            if play and not previous and config.event_instruments["background"] == "random":
+                service.skip_random_background()
+                await start_live_playback()
+                return {"event": None}
             event = await service.next_recording_image(previous=previous)
             if play:
                 await start_live_playback()
@@ -462,13 +468,29 @@ def create_app(
 
     @app.post("/api/recordings/next-image")
     async def next_recording_image(play: bool = False):
-        """Stage the next animal and optionally start its playback."""
+        """Stage the next recording or advance Random during playback."""
         return await step_recording_image(play)
 
     @app.post("/api/recordings/previous-image")
     async def previous_recording_image(play: bool = False):
-        """Stage the previous animal and optionally start its playback."""
+        """Stage the previous recording and optionally start its playback."""
         return await step_recording_image(play, previous=True)
+
+    @app.post("/api/recordings/recent/play")
+    async def play_recent_recording(request: Request):
+        """Replay an entry in the current background's recent recording history."""
+        body = await _json_body(request)
+        media_url = body.get("media_url")
+        if not isinstance(media_url, str) or not media_url:
+            raise HTTPException(status_code=422, detail="A recording media URL is required")
+        try:
+            event = await service.replay_recent_recording(media_url)
+            await start_live_playback()
+            return {"event": event}
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except (OSError, RuntimeError, asyncio.TimeoutError) as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     @app.post("/api/recordings/progress")
     async def recording_progress(request: Request):
@@ -593,7 +615,7 @@ def create_app(
                 "instrument_volumes": body.get("instrument_volumes", config.instrument_volumes),
                 "lightning_sample_rate": body.get("lightning_sample_rate", config.lightning_sample_rate),
                 **{f"{kind}_enabled": body.get(f"{kind}_enabled", getattr(config, f"{kind}_enabled"))
-                   for kind in (*MARINE_KINDS, *MAMMAL_KINDS)},
+                   for kind in (*MARINE_KINDS, *FIXED_RECORDING_KINDS)},
                 "frog_calls_enabled": body.get("frog_calls_enabled", config.frog_calls_enabled),
                 "birdsong_enabled": body.get("birdsong_enabled", config.birdsong_enabled),
                 "birdsong_provider": body.get("birdsong_provider", config.birdsong_provider),
@@ -611,7 +633,7 @@ def create_app(
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return {
             "enabled_sources": list(config.enabled_sources),
-            **{f"{kind}_enabled": getattr(config, f"{kind}_enabled") for kind in (*MARINE_KINDS, *MAMMAL_KINDS)},
+            **{f"{kind}_enabled": getattr(config, f"{kind}_enabled") for kind in (*MARINE_KINDS, *FIXED_RECORDING_KINDS)},
             "frog_calls_enabled": config.frog_calls_enabled,
             "birdsong_enabled": config.birdsong_enabled,
             "birdsong_provider": config.birdsong_provider,
@@ -654,6 +676,8 @@ def create_app(
             if any(f"{kind}_{suffix}" in body for kind in MAMMAL_KINDS
                    for suffix in ("locations", "regions")):
                 raise ValueError("Mammal sources use fixed curated recording sites; their locations cannot be changed")
+            if "waterfall_locations" in body or "waterfall_regions" in body:
+                raise ValueError("Waterfall uses fixed curated recording sites; its locations cannot be changed")
             pruned = await service.update_settings({
                 **{f"{kind}_regions": body.get(f"{kind}_regions", getattr(config, f"{kind}_regions"))
                    for kind in MARINE_KINDS},

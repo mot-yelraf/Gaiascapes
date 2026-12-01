@@ -45,7 +45,7 @@ _INTERFACE_VOICES = {
 
 ANNOUNCEMENT_SYNTHESIZERS = ("auto", "macos-say", "say", "espeak-ng")
 ANNOUNCEMENT_VARIANTS = {"default": "", "male": "m2", "female": "f2"}
-RECORDED_KINDS = {"birdsong", "frog_calls", "whale_song", "dolphin_calls", *MAMMAL_KINDS}
+RECORDED_KINDS = ("birdsong", "frog_calls", "whale_song", "dolphin_calls", *MAMMAL_KINDS, "waterfall")
 FORECAST_KINDS = {"ocean_swell", "storm_potential"}
 INSTALL_MESSAGE = "Install eSpeak NG on the Gaiascapes host to enable announcements."
 
@@ -99,7 +99,7 @@ def _recording_names_from_event(event: dict) -> tuple[str, str]:
          and not re.search(r"[^\W\d_]", re.sub(r"[NSEWnsew]", "", coordinates)))
             or place.lower() in {"unknown", "unknown location", "unspecified"}):
         place = ""
-    return species, place
+    return ("", place) if event["kind"] == "waterfall" else (species, place)
 
 
 def _spoken_text(species: str, place: str) -> str:

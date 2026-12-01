@@ -85,5 +85,22 @@ const respond=(request,title,image='https://upload.wikimedia.org/example.jpg')=>
  respond(pending.at(-1),'Dolphin');await fallback;
  assert.equal(element('animalArticleText').lang,'en');
  assert.match(element('animalCaption').textContent,/English article/);
+
+ await api.update(null);
+ const waterfall=api.update({kind:'waterfall',longitude:-17,traits:{
+   wikipedia_title:'Parque natural de Las Nieves',wikipedia_language:'es',
+ }});
+ const spanish=new URL(pending.at(-1).url);
+ assert.equal(spanish.hostname,'es.wikipedia.org');
+ assert.equal(spanish.searchParams.get('titles'),'Parque natural de Las Nieves');
+ respond(pending.at(-1),'Parque natural de Las Nieves',thumbnail);await waterfall;
+ assert.equal(element('animalImage').src,thumbnail);
+ assert.equal(element('animalImage').hidden,false);
+ assert.equal(element('animalArticleText').lang,'es');
+ assert.doesNotMatch(element('animalCaption').textContent,/English article/);
+ const requestCount=pending.length;
+ await api.update(event('waterfall','Unnamed cascade',30));
+ assert.equal(element('animalWikipedia').hidden,true);
+ assert.equal(pending.length,requestCount);
 })().catch(e=>{console.error(e);process.exitCode=1});
 ''', 'animal-wikipedia.js')

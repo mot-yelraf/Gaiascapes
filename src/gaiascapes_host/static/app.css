@@ -711,6 +711,32 @@ main.has-animal > .map-status { grid-column: 1 / -1; grid-row: 3; }
 /* Keep playback announcements available to assistive technology. */
 .playback-control-status, .playback-message { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .playback-control-status:empty { display: none; }
+.recent-recordings { position: relative; font-size: .85rem; }
+.recent-recordings summary { cursor: pointer; }
+.recent-recordings ol {
+  position: absolute;
+  z-index: 6;
+  inset-inline-end: 0;
+  width: min(19rem, calc(100vw - 2rem));
+  margin: .4rem 0 0;
+  padding: .35rem;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  background: var(--panel);
+}
+.recent-recordings button {
+  display: block;
+  width: 100%;
+  padding: .45rem .5rem;
+  text-align: start;
+  border: 0;
+  border-radius: .4rem;
+  background: transparent;
+  color: var(--ink);
+}
+.recent-recordings button:hover, .recent-recordings button:focus-visible { background: var(--moss); color: var(--panel); }
+@media (max-width: 600px) { .recent-recordings ol { position: static; } }
 .status-card-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .metrics .status-card-heading > span { min-width: 0; margin: 0; text-align: left; }
 .visibility-selector { display: inline-flex; flex: 0 0 auto; width: fit-content; margin-left: auto; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }

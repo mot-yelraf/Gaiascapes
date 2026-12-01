@@ -1132,6 +1132,7 @@ def test_audio_settings_persist_and_update_live_renderer(tmp_path, monkeypatch):
         "canine_calls": "none",
         "elephant_calls": "none",
         "primate_calls": "none",
+        "waterfall": "none",
     }
     assert app.state.service._voices_for_kind("storm_potential") == (
         ("storm_potential", 0.5),
