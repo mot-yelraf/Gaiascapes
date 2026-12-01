@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+[ "$1" = remove ] || exit 0
+override=/etc/systemd/system/gaiascapes.service.d/boot-user.conf
+if [ -f "$override" ]; then
+    systemctl disable gaiascapes.service
+    if [ -d /run/systemd/system ]; then
+        deb-systemd-invoke stop gaiascapes.service
+    fi
+    rm -f -- "$override"
+fi

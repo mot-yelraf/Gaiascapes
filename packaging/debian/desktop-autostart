@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+
+# Only the selected boot account should open a window on a Raspberry Pi.
+grep -aq 'Raspberry Pi' /proc/device-tree/model 2>/dev/null || exit 0
+grep -Fxq "User=$(id -u)" /etc/systemd/system/gaiascapes.service.d/boot-user.conf 2>/dev/null || exit 0
+exec /opt/gaiascapes/Gaiascapes --wait-for-server

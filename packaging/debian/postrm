@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+if [ "$1" = purge ] && [ -r /usr/share/debconf/confmodule ]; then
+    . /usr/share/debconf/confmodule
+    db_purge
+fi

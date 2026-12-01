@@ -41,17 +41,34 @@ def build_deb(bundle: Path, work: Path, output: Path, name: str, arch: str) -> P
     shutil.copytree(bundle, app, symlinks=True)
     control = staging / "DEBIAN"
     control.mkdir()
+    debian_files = ROOT / "packaging/debian"
+    shutil.copy2(debian_files / "templates", control)
+    for hook_name in ("config", "postinst", "prerm", "postrm"):
+        destination = control / hook_name
+        shutil.copyfile(debian_files / hook_name, destination)
+        destination.chmod(0o755)
     installed_size = sum(path.stat().st_size for path in app.rglob("*") if path.is_file()) // 1024
     (control / "control").write_text(
         f"Package: gaiascapes\nVersion: {__version__.removeprefix('v')}\nArchitecture: {deb_arch}\n"
         "Maintainer: Gaiascapes <noreply@github.com>\nSection: sound\nPriority: optional\n"
         f"Installed-Size: {installed_size}\n"
         "Depends: libc6 (>= 2.36), libgtk-3-0, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, "
-        "libgirepository-1.0-1, libstdc++6, supercollider-language, supercollider-server, pipewire-jack, wireplumber\n"
+        "libgirepository-1.0-1, libstdc++6, supercollider-language, supercollider-server, pipewire-jack, wireplumber, "
+        "init-system-helpers, debconf (>= 0.5) | debconf-2.0\n"
         "Description: Living Earth soundscapes with a private Python runtime\n"
         " Live environmental events, local history, desktop and browser interfaces.\n"
         " Internet access is required. User data is preserved under ~/Gaiascapes/data.\n"
     )
+    units = staging / "usr/lib/systemd/system"
+    units.mkdir(parents=True)
+    shutil.copy2(debian_files / "gaiascapes.service", units)
+    autostart = staging / "etc/xdg/autostart"
+    autostart.mkdir(parents=True)
+    shutil.copy2(debian_files / "gaiascapes-autostart.desktop", autostart)
+    desktop_autostart = staging / "usr/lib/gaiascapes/desktop-autostart"
+    desktop_autostart.parent.mkdir(parents=True)
+    shutil.copyfile(debian_files / desktop_autostart.name, desktop_autostart)
+    desktop_autostart.chmod(0o755)
     applications = staging / "usr/share/applications"
     applications.mkdir(parents=True)
     (applications / "earth.gaia_scape.GaiaScape.desktop").write_text(

@@ -301,8 +301,9 @@ def _is_healthy(base_url: str, timeout: float = 1.0) -> bool:
         return False
 
 
-def _wait_for_health(base_url: str, process: subprocess.Popen[Any] | None) -> bool:
-    retries = max(1, _int_env("GAIA_SCAPE_GUI_RETRIES", 120) or 120)
+def _wait_for_health(base_url: str, process: subprocess.Popen[Any] | None,
+                     *, default_retries: int = 120) -> bool:
+    retries = max(1, _int_env("GAIA_SCAPE_GUI_RETRIES", default_retries) or default_retries)
     delay = max(0.0, _float_env("GAIA_SCAPE_GUI_RETRY_DELAY", 0.25))
     for _ in range(retries):
         if _is_healthy(base_url):
@@ -472,7 +473,7 @@ def configure_gui_environment() -> None:
         os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
 
 
-def main(*, on_shutdown: Callable[[], None] | None = None) -> int:
+def main(*, on_shutdown: Callable[[], None] | None = None, wait_for_server: bool = False) -> int:
     """Display the desktop and finish optional owned-resource cleanup on Quit."""
     if relaunch_for_macos_app_identity():
         return 0
@@ -515,7 +516,7 @@ def main(*, on_shutdown: Callable[[], None] | None = None) -> int:
         )
         return 1
 
-    if not _is_healthy(base_url):
+    if not wait_for_server and not _is_healthy(base_url):
         if os.environ.get("GAIA_SCAPE_GUI_URL"):
             print(
                 f"Gaiascapes GUI not started: {base_url.rstrip('/')} is not ready.",
@@ -528,7 +529,7 @@ def main(*, on_shutdown: Callable[[], None] | None = None) -> int:
             print(f"Gaiascapes GUI could not start its server: {exc}", file=sys.stderr)
             return 1
 
-    if not _wait_for_health(base_url, owned_server):
+    if not _wait_for_health(base_url, owned_server, default_retries=720 if wait_for_server else 120):
         stop_owned_server()
         print(
             f"Gaiascapes GUI not started: {base_url.rstrip('/')} did not become ready.",

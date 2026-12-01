@@ -180,7 +180,8 @@ def test_native_quit_stops_owned_audio_before_desktop_exit(tmp_path, monkeypatch
     monkeypatch.setattr(bundled.subprocess, 'Popen', lambda *args, **kwargs: renderer)
     monkeypatch.setattr(bundled.os, 'killpg', lambda pid, sig: calls.append((pid, sig)))
 
-    def desktop_main(*, on_shutdown):
+    def desktop_main(*, on_shutdown, wait_for_server):
+        assert not wait_for_server
         on_shutdown()
         assert renderer.stopped, 'Native Quit returned while audio was still running'
         on_shutdown()
