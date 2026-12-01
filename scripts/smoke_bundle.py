@@ -52,6 +52,18 @@ def main() -> None:
         context = ssl.create_default_context(cafile=certificates.cafile)
         assert context.cert_store_stats()["x509_ca"] > 0
         assert context.check_hostname and context.verify_mode == ssl.CERT_REQUIRED
+        if sys.platform.startswith("linux"):
+            # Importing the GTK backend calls WebKitGTK's version functions.
+            # There is no active window in this disposable worker.
+            operation = ("function", "webview.platforms.gtk", "get_active_window", (), {})
+            result = subprocess.run([str(helper), "--worker"], input=pickle.dumps(operation),
+                                    env=environment, cwd=temporary, capture_output=True, timeout=30)
+            if result.returncode:
+                raise RuntimeError("Bundled GTK/WebKitGTK backend failed: " + result.stderr.decode())
+            active_window, _, error = pickle.loads(result.stdout)
+            assert error is None, error
+            assert active_window is None
+            print("Frozen GTK/WebKitGTK backend passed")
         # Check fresh-install defaults inside the frozen runtime independently
         # of the offline HTTP fixture, which deliberately disables all feeds.
         operation = ("function", "gaiascapes_host.config", "AppConfig", (), {})

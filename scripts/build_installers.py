@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "packaging"))
 from gaiascapes import __version__
 from audio import prepare_audio
+from linux_desktop import use_system_desktop_stack
 from macos_compat import audit_bundle, version_tuple
 
 
@@ -46,7 +47,7 @@ def build_deb(bundle: Path, work: Path, output: Path, name: str, arch: str) -> P
         "Maintainer: Gaiascapes <noreply@github.com>\nSection: sound\nPriority: optional\n"
         f"Installed-Size: {installed_size}\n"
         "Depends: libc6 (>= 2.36), libgtk-3-0, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, "
-        "libgirepository-1.0-1, supercollider-language, supercollider-server, pipewire-jack, wireplumber\n"
+        "libgirepository-1.0-1, libstdc++6, supercollider-language, supercollider-server, pipewire-jack, wireplumber\n"
         "Description: Living Earth soundscapes with a private Python runtime\n"
         " Live environmental events, local history, desktop and browser interfaces.\n"
         " Internet access is required. User data is preserved under ~/Gaiascapes/data.\n"
@@ -161,6 +162,8 @@ def main() -> None:
     run(sys.executable, "-m", "PyInstaller", "--noconfirm", "--distpath", work / "dist",
         "--workpath", work / "pyinstaller", ROOT / "packaging/gaiascapes.spec")
     bundle = work / "dist" / ("Gaiascapes.app" if sys.platform == "darwin" else "Gaiascapes")
+    if sys.platform.startswith("linux"):
+        use_system_desktop_stack(bundle)
     resources = (bundle / "Contents/Resources" if sys.platform == "darwin" else bundle / "_internal")
     resources = resources / "gaiascapes_host/installation"
     if not args.without_audio:
