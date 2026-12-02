@@ -41,6 +41,48 @@ def run_node(script, filename):
     assert result.returncode == 0, result.stderr
 
 
+def test_event_card_reuses_unchanged_details_and_refreshes_after_slot_changes():
+    """Keep a rendered event intact until its data or the slot changes."""
+    run_node(r'''
+const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
+const source = fs.readFileSync(process.argv[1], 'utf8');
+let rebuilds = 0;
+const heading = {};
+const detail = {
+ classList: {remove() {}}, removeAttribute() {},
+ replaceChildren() {rebuilds++;},
+};
+const card = {
+ dataset: {sound: 'tidal_bell', eventKind: 'tide_turn'},
+ querySelector: selector => selector.includes('event-detail') ? detail : heading,
+};
+const row = {querySelector: () => card, hidden: false};
+const event = {kind: 'tide_turn', latitude: 15, longitude: -30, timestamp: 100};
+const scope = vm.createContext({
+ event, eventStatusText: value => value.kind, when: String,
+ document: {
+  querySelector: () => row,
+  querySelectorAll: selector => selector.includes(`"${card.dataset.eventKind}"`) ? [card] : [],
+ },
+ byId: id => id === 'eventKindByVoiceData'
+  ? {textContent: '{"tidal_bell":"tide_turn"}'} : {options: []},
+ instrumentLabel: String,
+});
+vm.runInContext(source.slice(source.indexOf('const eventCardRenderKeys'),
+ source.indexOf('function lightningEventKey')) +
+ source.slice(source.indexOf('const statusSoundSelectors'), source.indexOf('const EVENT_PALETTES')), scope);
+vm.runInContext("renderLastEventStatus(event, 'tide_turn'); renderLastEventStatus({...event}, 'tide_turn')", scope);
+assert.equal(rebuilds, 1);
+vm.runInContext("renderLastEventStatus({...event, timestamp: 200}, 'tide_turn')", scope);
+assert.equal(rebuilds, 2);
+assert.match(detail.textContent, /200$/);
+vm.runInContext(`updateSoundChoiceCards({event_1: 'none'});
+ updateSoundChoiceCards({event_1: 'tidal_bell'});
+ renderLastEventStatus({...event, timestamp: 200}, 'tide_turn')`, scope);
+assert.equal(rebuilds, 3);
+''', 'app.js')
+
+
 def test_hung_cue_request_times_out_and_polling_recovers():
     run_node(r'''
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
@@ -132,18 +174,19 @@ def test_delayed_cues_skip_obsolete_recordings_and_expired_map_pulses():
     run_node(r'''
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(process.argv[1],'utf8');
-const played=[],animated=[];
+const played=[],animated=[],strikes=[];
 const now=Date.now()/1000;
 const cue=(sequence,kind,age)=>({sequence,event:{kind},emitted_at:now-age,duration:3.6});
 const payload={latest_sequence:4,cues:[cue(1,'birdsong',60),cue(2,'lightning_flash',50),
  cue(3,'birdsong',1),cue(4,'lightning_flash',0)]};
 const scope=vm.createContext({
  cuePollInFlight:false,cuePollController:null,wakeRecoveryInFlight:false,AbortController,
+ settingsDialog:{open:false},
  observedCueSequence:0,lastPlayedRecordingSequence:null,
  RECORDED_BACKGROUNDS:['birdsong'],deviceMuted:false,deviceListening:false,localRecordingPlayback:true,
  request:async()=>payload,playRecordingCue:c=>{played.push(c.sequence);scope.lastPlayedRecordingSequence=c.sequence;},
  animateCapturedEvent:e=>animated.push(e.kind),cueRole:c=>c.event.kind==='birdsong'?'background':'event',
- updateBackgroundStatus(){},updateLastEventStatus(){},updateLastEarthquakeStatus(){},
+ updateBackgroundStatus(){},updateLastEventStatus:event=>strikes.push(event.kind),updateLastEarthquakeStatus(){},
  updateEvents:async()=>{},setTimeout(){},console,
 });
 vm.runInContext(source.slice(source.indexOf('async function updateEmittedCues()'),
@@ -155,6 +198,16 @@ vm.runInContext(source.slice(source.indexOf('async function updateEmittedCues()'
  assert.equal(scope.observedCueSequence,4);
  await vm.runInContext('updateEmittedCues()',scope);
  assert.deepEqual(played,[3]); // A repeated response cannot restart a recording.
+ scope.settingsDialog.open=true;
+ animated.length=0;
+ strikes.length=0;
+ await vm.runInContext('updateEmittedCues()',scope);
+ assert.deepEqual(animated,['birdsong']);
+ assert.deepEqual(strikes,['lightning_flash']); // The strike tile still receives live updates.
+ payload.cues.push({...cue(5,'lightning_flash',0),event:{kind:'lightning_flash',provider:'preview'}});
+ animated.length=0;
+ await vm.runInContext('updateEmittedCues()',scope);
+ assert.deepEqual(animated,['birdsong','lightning_flash']); // Keep explicit previews visible.
 })().catch(e=>{console.error(e);process.exitCode=1});
 ''','app.js')
 
@@ -185,6 +238,45 @@ vm.runInContext(source.slice(source.indexOf('async function updateEmittedCues()'
  await vm.runInContext('updateEmittedCues()',scope);
  assert.deepEqual(actions,[['tile',forecast.event]]);
 })().catch(e=>{console.error(e);process.exitCode=1});
+''','app.js')
+
+
+def test_settings_reuses_location_editor_and_ignores_pending_work_after_close():
+    """Build on first entry or after a change and keep unused panes idle."""
+    run_node(r'''
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const source=fs.readFileSync(process.argv[1],'utf8');
+const frames=[];
+const scope=vm.createContext({
+ locationEditorDirty:true,locationEditorFrame:null,activePane:'locations',
+ settingsDialog:{open:true},renderCount:0,
+ requestAnimationFrame:fn=>frames.push(fn),
+});
+vm.runInContext('function renderForecastLocationEditor() {locationEditorDirty=false;renderCount++;}',scope);
+vm.runInContext(source.slice(source.indexOf('  function invalidateForecastLocationEditor()'),
+ source.indexOf('  function updateMapDisplay()')),scope);
+vm.runInContext('showForecastLocationEditor();showForecastLocationEditor()',scope);
+assert.equal(frames.length,1);
+frames.shift()();
+assert.equal(scope.renderCount,0);
+frames.shift()();
+assert.equal(scope.renderCount,1);
+vm.runInContext('showForecastLocationEditor()',scope);
+assert.equal(frames.length,0);
+scope.activePane='sources';
+vm.runInContext('invalidateForecastLocationEditor()',scope);
+assert.equal(scope.renderCount,1);
+scope.activePane='locations';
+vm.runInContext('showForecastLocationEditor()',scope);
+frames.shift()();
+scope.settingsDialog.open=false;
+frames.shift()();
+assert.equal(scope.renderCount,1);
+scope.settingsDialog.open=true;
+vm.runInContext('showForecastLocationEditor()',scope);
+frames.shift()();
+frames.shift()();
+assert.equal(scope.renderCount,2);
 ''','app.js')
 
 
@@ -262,6 +354,7 @@ let release,queries=[];
 const scope=vm.createContext({
  AbortController,console,setTimeout(){},cuePollInFlight:false,cuePollController:null,
  wakeRecoveryInFlight:false,observedCueSequence:900,document:{hidden:false},deviceMuted:true,
+ settingsDialog:{open:false},
  request:async path=>{queries.push(path);if(queries.length===1)return new Promise(r=>{release=r});
    return {cues:[],latest_sequence:12}},
  updateStatus(){},updateEvents(){},
@@ -314,6 +407,7 @@ let release;
 const scope=vm.createContext({
  AbortController,console,setTimeout(){},cuePollInFlight:false,cuePollController:null,
  wakeRecoveryInFlight:false,observedCueSequence:900,document:{hidden:false},deviceMuted:true,
+ settingsDialog:{open:false},
  RECORDED_BACKGROUNDS:[],request:async()=>({cues:[{event:{kind:'earthquake'}}],latest_sequence:901}),
  cueRole:()=> 'event',animateCapturedEvent(){},updateLastEventStatus(){},updateLastEarthquakeStatus(){},
  updateStatus(){},updateEvents:()=>new Promise(resolve=>{release=resolve}),

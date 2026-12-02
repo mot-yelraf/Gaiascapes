@@ -58,7 +58,7 @@ BACKGROUND_INSTRUMENT_OPTIONS = (
 )
 EVENT_INSTRUMENT_OPTIONS = {
     **{kind: (kind, "none") for kind in FIXED_RECORDING_KINDS},
-    "earthquake": ("earthquake", "seismic_bells", "test_tone", "none"),
+    "earthquake": ("earthquake", "seismic_bells", "test_tone", "volcanic_eruption", "none"),
     "ocean_swell": ("ocean_swell", "none"),
     "tide_turn": ("tidal_bell", "none"),
     "lightning_flash": ("lightning_glass", "natural_thunder", "none"),
@@ -579,24 +579,19 @@ def event_mappings_for_slots(slots: object) -> dict[str, str]:
     """Validate and preserve independent musical-role selections."""
     if not isinstance(slots, dict):
         raise ValueError("Instrument slots must be an object")
-    event_1 = str(slots.get("event_1", ""))
-    event_2 = str(slots.get("event_2", ""))
-    event_3 = str(slots.get("event_3", "none"))
+    selections = {}
+    for number, default in enumerate(("", "", "none"), start=1):
+        slot = f"event_{number}"
+        instrument = str(slots.get(slot, default))
+        if instrument == "volcanic_eruption":
+            instrument = "earthquake"
+        if instrument not in EVENT_VOICE_OPTIONS:
+            raise ValueError(f"Unsupported Event {number} instrument: {instrument}")
+        selections[slot] = instrument
     background = str(slots.get("background", ""))
-    if event_1 not in EVENT_VOICE_OPTIONS:
-        raise ValueError(f"Unsupported Event 1 instrument: {event_1}")
-    if event_2 not in EVENT_VOICE_OPTIONS:
-        raise ValueError(f"Unsupported Event 2 instrument: {event_2}")
-    if event_3 not in EVENT_VOICE_OPTIONS:
-        raise ValueError(f"Unsupported Event 3 instrument: {event_3}")
     if background not in BACKGROUND_INSTRUMENT_OPTIONS:
         raise ValueError(f"Unsupported Background instrument: {background}")
-    return {
-        "event_1": event_1,
-        "event_2": event_2,
-        "event_3": event_3,
-        "background": background,
-    }
+    return {**selections, "background": background}
 
 
 def event_kind_for_voice(instrument: str) -> str:

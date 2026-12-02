@@ -11,18 +11,19 @@ def test_recording_intensity_follows_output_and_releases_animation_frame():
     """Smooth the shared level and suspend sampling while effects are paused."""
     run_node(r'''
 const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
-const frames = new Map(), properties = new Map(), listeners = new Map();
+const frames = new Map(), listeners = new Map();
 const motion = {matches: false, addEventListener: (name, fn) => listeners.set(name, fn)};
-const layer = {style: {
- setProperty: (name, value) => properties.set(name, Number(value)),
- removeProperty: name => properties.delete(name),
-}};
+const layer = {append(child) {this.child = child;}};
+const inputs = ['burst', 'paint'].map(value => ({value, addEventListener(_, fn) {this.change = fn;}}));
 let now = 0, nextFrame = 0, rms = .05, reads = 0;
 const scope = vm.createContext({
  document: {
-  hidden: false, documentElement: {dataset: {}}, querySelectorAll: () => [],
+  hidden: false, documentElement: {dataset: {}},
+  querySelectorAll: selector => selector.startsWith('input') ? inputs : [],
+  querySelector: () => null,
   body: {classList: {remove() {}}},
   getElementById: id => id === 'eventPulseLayer' ? layer : null,
+  createElement: () => ({style: {opacity: ''}, append(wave) {this.wave = wave;}, remove() {this.removed = true;}}),
   addEventListener: (name, fn) => listeners.set(name, fn),
  },
  window: {matchMedia: () => motion, addEventListener() {}},
@@ -31,7 +32,13 @@ const scope = vm.createContext({
 });
 vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), scope);
 const follow = () => scope.backgroundAnimation.followRecordingOutput(() => {reads++; return rms;});
-const level = () => properties.get('--background-recording-level') ?? 0;
+const sampleBurst = () => {
+ const properties = {};
+ const wave = {style: {setProperty(name, value) {properties[name] = Number(value);}}};
+ assert.equal(scope.backgroundAnimation.retain(wave, {latitude: 0, longitude: 0}), false);
+ return properties;
+};
+const level = () => sampleBurst()['--wave-response'] ?? 0;
 function frame() {
  assert.equal(frames.size, 1);
  const [id, fn] = frames.entries().next().value;
@@ -42,9 +49,11 @@ follow();
 follow(); // Replacing a recording during a crossfade keeps one sampler.
 frame();
 const attack = level();
+const waveResponse = sampleBurst();
 assert.ok(attack > 0 && attack < 1);
 frame();
 assert.ok(level() > attack);
+assert.equal(waveResponse['--wave-response'], attack);
 const loud = level();
 rms = 0;
 frame();
@@ -70,6 +79,22 @@ for (let i = 0; i < 50 && frames.size; i++) frame();
 assert.equal(level(), 0);
 assert.equal(frames.size, 0);
 assert.ok(reads > 6);
+inputs[1].change();
+const wave = {classList: {add() {}}, dataset: {},
+ style: {setProperty() {}, getPropertyValue() {return '';}},
+ remove() {this.removed = true;}};
+assert.equal(scope.backgroundAnimation.retain(wave, {latitude: 0, longitude: 0}), true);
+const paint = layer.child;
+assert.equal(paint.wave, wave);
+assert.equal(paint.className, 'event-paint-layer');
+rms = .05;
+follow();
+frame();
+assert.ok(Number(paint.style.opacity) > .488);
+inputs[0].change();
+assert.equal(wave.removed, true);
+assert.equal(paint.removed, true);
+assert.ok(level() > 0); // Burst resumes using the shared level.
 ''', 'background-animation.js')
 
 
@@ -137,6 +162,63 @@ assert.equal(inputs[1].checked, true); // Restore installation settings from the
 scope.window.localStorage.getItem = () => {throw new Error('Storage disabled');};
 vm.runInContext(source, scope);
 assert.equal(inputs[1].checked, true); // Browser storage is never needed.
+''', 'background-animation.js')
+
+
+def test_recording_meter_updates_paint_glow_without_redrawing_trails():
+    """Redraw the static trails only when the displayed paint changes."""
+    run_node(r'''
+const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
+let frame, clears = 0, fills = 0, resize;
+const properties = () => ({
+ setProperty(key, value) {this[key] = value;},
+ getPropertyValue(key) {return this[key] || '';},
+ removeProperty(key) {delete this[key];},
+});
+const element = () => ({children: [], style: properties(), dataset: {},
+ classList: {add() {}}, append(child) {this.children.push(child);}, remove() {this.removed = true;}});
+const pulse = element();
+const context = {
+ save() {}, restore() {}, translate() {}, rotate() {}, scale() {},
+ clearRect() {clears++;}, fillRect() {fills++;},
+ createRadialGradient: () => ({addColorStop() {}}),
+};
+const scope = vm.createContext({
+ document: {
+  hidden: false, documentElement: {dataset: {}}, querySelectorAll: () => [],
+  querySelector: () => null,
+  body: {classList: {remove() {}}}, addEventListener() {},
+  createElement: tag => tag === 'canvas' ? {...element(), getContext: () => context} : element(),
+  getElementById: id => ({eventPulseLayer: pulse, displaySettingsData: {textContent: '{"background_animation":"paint"}'}})[id],
+ },
+ window: {innerWidth: 1000, innerHeight: 600, addEventListener(name, fn) {if (name === 'resize') resize = fn;},
+  matchMedia: () => ({matches: false, addEventListener() {}})},
+ Image: class {},
+ requestAnimationFrame(fn) {frame = fn; return 1;},
+});
+vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), scope);
+const wave = element();
+wave.style.setProperty('--wave-color', '#445566');
+wave.style.setProperty('--wave-inner', '#334455');
+assert.equal(scope.backgroundAnimation.retain(wave, {latitude: 0, longitude: 180}), true);
+const [paint, glow] = pulse.children;
+assert.equal(paint.children[0].width, 1000);
+assert.equal(glow.style.left, '1000px');
+assert.equal(glow.style.color, '#445566');
+assert.equal(wave.removed, true);
+assert.equal(clears, 1);
+assert.equal(fills, 1);
+scope.backgroundAnimation.followRecordingOutput(() => .05);
+frame(40);
+frame(80);
+assert.ok(Number(glow.style.opacity) > 0);
+assert.equal(clears, 1);
+assert.equal(fills, 1);
+scope.window.innerWidth = 800;
+resize();
+assert.equal(paint.children[0].width, 800);
+assert.equal(glow.style.left, '800px');
+assert.equal(clears, 2);
 ''', 'background-animation.js')
 
 
@@ -332,10 +414,25 @@ assert.ok(colors.size > 12, 'Cloud colors evolve over time');
 const previousColors = [...colors];
 colors.clear(); flock.setPalette('wildflower');
 assert.ok([...colors].some(color => !previousColors.includes(color)));
+const beforeSlowFrames = strokes;
+for (let now = 12080; now < 13500; now += 100) {
+ const [id, callback] = frames.entries().next().value;
+ frames.delete(id); callback(now);
+}
+assert.ok(strokes > beforeSlowFrames && strokes - beforeSlowFrames < 20000,
+ 'A slow renderer keeps animating with less work between input frames');
 flock.setVisible(false);
 assert.equal(frames.size, 0);
 flock.setVisible(true);
 assert.equal(frames.size, 1);
+const beforePause = strokes;
+flock.setPaused(true);
+assert.equal(frames.size, 0);
+flock.setPalette('aurora');
+assert.equal(strokes, beforePause);
+flock.setPaused(false);
+assert.equal(frames.size, 1);
+assert.equal(strokes, beforePause);
 scope.document.hidden = true; listeners.get('visibilitychange')();
 assert.equal(frames.size, 0);
 scope.document.hidden = false; listeners.get('visibilitychange')();

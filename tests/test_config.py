@@ -145,6 +145,27 @@ def test_none_is_available_for_every_instrument_role():
     assert set(mappings.values()) == {"none"}
 
 
+def test_saved_eruption_slot_loads_as_eruptions_and_quakes(tmp_path):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({
+        "event_instruments": {
+            "event_1": "seismic_bells", "event_2": "volcanic_eruption",
+            "event_3": "none", "background": "birdsong",
+        },
+        "instrument_volumes": {"event_2": 0.4},
+    }), encoding="utf-8")
+
+    config = AppConfig.load(path)
+
+    assert config.instrument_slots() == {
+        "event_1": "seismic_bells", "event_2": "earthquake",
+        "event_3": "none", "background": "birdsong",
+    }
+    assert config.volume_slots()["event_2"] == 0.4
+    config.save(path)
+    assert json.loads(path.read_text(encoding="utf-8"))["event_instruments"]["event_2"] == "earthquake"
+
+
 def test_units_are_validated_and_normalized():
     config = AppConfig(units=" Imperial ")
     config.validate()

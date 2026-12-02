@@ -143,6 +143,7 @@ def test_web_app_captures_and_reports_status(tmp_path):
         assert 'id="settingsDialog"' in home.text
         assert home.text.count("preview-instrument-button") == 4
         assert home.text.count('<option value="none"') == 5
+        assert home.text.count(">Off</option>") == 5
         assert 'id="event1Instrument"' in home.text
         assert 'id="event2Instrument"' in home.text
         assert 'id="event3Instrument"' in home.text
@@ -170,14 +171,19 @@ def test_web_app_captures_and_reports_status(tmp_path):
         assert re.findall(r'<option value="([^"]+)"', event_1_markup) == expected_event_choices
         assert re.findall(r'<option value="([^"]+)"', event_2_markup) == expected_event_choices
         assert re.findall(r'<option value="([^"]+)"', event_3_markup) == expected_event_choices
+        assert all(">Eruptions &amp; Quakes</option>" in markup for markup in
+                   (event_1_markup, event_2_markup, event_3_markup))
         assert '<option value="none" selected' in event_3_markup
         assert "Lightning R2D2" not in home.text
         assert sum(markup.count(">Thunder</option>") for markup in
                    (event_1_markup, event_2_markup, event_3_markup)) == 3
         assert "440 Hz Test Tone" not in home.text
-        assert home.text.index('id="backgroundInstrument"') < home.text.index('id="event1Instrument"')
+        sound_choice_order = [
+            home.text.index(f'id="{control}"')
+            for control in ("backgroundInstrument", "announcementVariant", "displayUnits", "event1Instrument")
+        ]
+        assert sound_choice_order == sorted(sound_choice_order)
         assert home.text.count("data-sound-picker") == 6
-        assert home.text.index('id="displayUnits"') < home.text.index('id="backgroundInstrument"')
         assert home.text.count('id="displayUnits"') == 1
         for unit in ("metric", "imperial"):
             artwork = client.get(f"/static/units-{unit}.svg")
@@ -223,7 +229,7 @@ def test_web_app_captures_and_reports_status(tmp_path):
         assert 'data-status-card="event_2" data-sound="natural_thunder" data-event-kind="lightning_flash">' in home.text
         assert 'data-status-card="event_3" data-sound="none" data-event-kind="" hidden>' in home.text
         assert 'data-status-field="sound-title">Birdsong</span>' in home.text
-        assert 'data-status-field="sound-title">Earthquake</span>' in home.text
+        assert 'data-status-field="sound-title">Eruptions &amp; Quakes</span>' in home.text
         assert 'data-status-field="sound-title">Thunder</span>' in home.text
         assert home.text.count('data-status-field="background-location"') == 1
         assert home.text.count('data-status-field="background-characteristics"') == 1
@@ -255,7 +261,7 @@ def test_web_app_captures_and_reports_status(tmp_path):
         assert "Click to dismiss" in script
         assert 'id="recoveryToasts"' in home.text
         assert 'lightning_flash: ["#79500a"' in script
-        assert '["lightning_glass", "natural_thunder"].includes(instrument)' in script
+        assert 'button.dataset.kind === "background" ? instrument : eventKindByVoice[instrument]' in script
         assert "cue.volume ?? 1" in script
         assert "baseScale * visualVolume" in script
         assert 'return uiText("Storm Outlook")' in script
@@ -1438,6 +1444,39 @@ def test_instrument_preview_plays_and_adds_event_to_history(tmp_path):
     assert status.json()["cues"]["latest_event_sounds"] == ["seismic_bells"]
 
 
+def test_earthquake_preview_plays_magnitude_five_earthquake_after_eruption(tmp_path, monkeypatch):
+    app = create_app(tmp_path, auto_capture=False, usgs_client=FakeUsgs())
+    played = []
+
+    def render(cue, instrument):
+        played.append((cue, instrument, time.monotonic()))
+
+    monkeypatch.setattr(app.state.service.renderer, "play", render)
+
+    with TestClient(app) as client:
+        response = client.post("/api/instruments/preview", json={
+            "instrument": "earthquake", "volume": .4, "output_channel": "event_2",
+        })
+        assert response.json() == {
+            "played": True, "instrument": "earthquake", "kind": "earthquake",
+        }
+        assert client.get("/api/status").json()["cues"]["latest_event_sounds"] == [
+            "volcanic_eruption", "earthquake",
+        ]
+        assert len(client.get("/api/events").json()["events"]) == 1
+
+    (eruption, eruption_voice, eruption_started), (quake, quake_voice, quake_started) = played
+    assert (eruption_voice, quake_voice) == ("volcanic_eruption", "earthquake")
+    assert (eruption.pitch, eruption.velocity, eruption.duration, eruption.pan) == (40, 100, 8.0, 0.0)
+    assert quake_started - eruption_started >= eruption.duration
+    assert quake.event.traits["magnitude"] == 5.0
+    assert quake.event.strength == .75
+    assert quake.duration == pytest.approx(5.55)
+    for cue in (eruption, quake):
+        assert cue.gain == pytest.approx(.16)
+        assert cue.output_channel == "event_2"
+
+
 def test_instrument_preview_uses_unsaved_slider_volume(tmp_path):
     app = create_app(tmp_path, auto_capture=False, usgs_client=FakeUsgs())
     played = []
@@ -2180,11 +2219,14 @@ def test_map_center_persists_and_validates_without_changing_locations(tmp_path, 
         home = client.get("/").text
         assert 'data-settings-pane="theme">Display</button>' in home
         display = home.split('data-pane="theme" hidden>')[1].split('</section>')[0]
-        assert display.index('<h3>Theme</h3>') < display.index('<h3>Map</h3>')
+        assert display.index('<h3>Theme</h3>') < display.index('<h3>Language</h3>') < display.index('<h3>Map</h3>')
         assert 'id="mapProjection"' in display
         assert 'id="mapCenterLongitude"' in display
         location_pane = home.split('data-pane="locations" hidden>')[1].split('</section>')[0]
         assert 'id="mapProjection"' not in location_pane
+        assert re.findall(r'data-location-catalog="([^"]+)"', location_pane) == [
+            "birdsong", "ocean_swell", "storm_outlook",
+        ]
         assert f'<option value="{center}" selected>' in home
         assert home.count(f"world-terrain-{model}-{center}.png") == 2
         assert client.get(f"/static/world-terrain-{model}-{center}.png").status_code == 200
@@ -2322,7 +2364,7 @@ def test_frog_calls_share_key_and_preserve_separate_regions(tmp_path):
         assert 'id="frogCallsApiKey"' in sources
         assert sources.index('aria-label="Frog Calls"') < sources.index('id="eventSourcesHeading"')
         assert 'value="frog_calls"' in home
-        assert 'data-location-catalog="frog_calls"' in home
+        assert 'data-location-catalog="frog_calls"' not in home
         original_birds = [dict(location) for location in app.state.config.birdsong_locations]
         locations = [dict(location) for location in app.state.config.frog_calls_locations]
         assert len(locations) == len({(item["latitude"], item["longitude"]) for item in locations}) == 19
@@ -2408,7 +2450,7 @@ def test_sanctsound_settings_preview_rotation_and_disable(tmp_path, kind):
     preview = {"kind": kind, "instrument": kind, "volume": .4}
     with TestClient(app) as client:
         home = client.get("/").text
-        assert f'data-location-catalog="{kind}"' in home
+        assert f'data-location-catalog="{kind}"' not in home
         assert f'value="{kind}"' in home
         assert client.post("/api/instruments/preview", json=preview).status_code == 422
         slots = {**config.instrument_slots(), "background": kind}
@@ -2684,13 +2726,78 @@ def test_saved_volumes_and_duplicate_instruments_keep_independent_channels(tmp_p
         }}, tmp_path / "config.json")
         assert saved[-1]["event_1"] == 0
         assert saved[-1]["event_2"] == .9
-        await svc.preview_instrument("earthquake", volume=.1, output_channel="event_1")
+        await svc.preview_instrument("seismic_bells", volume=.1, output_channel="event_1")
         assert rendered[-1].gain == pytest.approx(.01)
         assert rendered[-1].output_channel == "event_1"
         await svc.player.start((ScoreCue(0, event, 60, 100),))
         await svc.player._task
         assert rendered[-1].output_channel == "event_2"
         assert rendered[-1].gain == pytest.approx(.81)
+
+    asyncio.run(scenario())
+
+
+def test_earthquake_choice_uses_both_voices_consistently_in_live_playback_and_replay(tmp_path, monkeypatch):
+    usgs = FakeUsgs()
+    app = create_app(tmp_path, auto_capture=False, usgs_client=usgs)
+    svc = app.state.service
+    svc.config.enabled_sources = ["usgs"]
+    svc.config.event_instruments["event_1"] = "earthquake"
+    svc.playback.start()
+    rendered = []
+    monkeypatch.setattr(svc.renderer, "play", lambda cue, voice: rendered.append((cue, voice)))
+
+    async def scenario():
+        for event_id in ("quake-0", "quake"):
+            usgs.events = (GaiaEvent(
+                "usgs", event_id, "earthquake", time.time(), strength=.75,
+                traits={"magnitude": 5.0, "depth_km": 12.0},
+            ),)
+            await svc.capture_once(source="usgs")
+
+        assert [voice for _, voice in rendered] == ["volcanic_eruption", "earthquake"]
+        assert [cue.duration for cue, _ in rendered] == pytest.approx([8.0, 5.55])
+        assert all(cue.output_channel == "event_1" for cue, _ in rendered)
+
+        replay = await svc.replay(hours=.05, performance_seconds=1)
+        await svc.player._task
+        assert replay["cue_count"] == 2
+        assert [(cue.event_id, voice) for cue, voice in rendered[2:]] == [
+            (cue.event_id, voice) for cue, voice in rendered[:2]
+        ]
+
+    asyncio.run(scenario())
+
+
+def test_volcanic_eruption_voice_sounds_the_same_for_different_earthquakes(tmp_path, monkeypatch):
+    usgs = FakeUsgs()
+    app = create_app(tmp_path, auto_capture=False, usgs_client=usgs)
+    svc = app.state.service
+    svc.config.enabled_sources = ["usgs"]
+    svc.config.event_instruments["event_1"] = "earthquake"
+    svc.playback.start()
+    rendered = []
+    monkeypatch.setattr(svc.renderer, "play", lambda cue, instrument: rendered.append((cue, instrument)))
+
+    async def scenario():
+        for index, (strength, longitude, magnitude, depth) in enumerate((
+            (.2, -120, 2.5, 8),
+            (.9, 55, 7.1, 150),
+        )):
+            event = GaiaEvent(
+                "usgs", f"quake-{index}", "earthquake", time.time(), longitude=longitude,
+                strength=strength, traits={"magnitude": magnitude, "depth_km": depth},
+            )
+            usgs.events = (event,)
+            await svc.capture_once(source="usgs")
+            cue, instrument = rendered[-1]
+            assert cue.event == event
+            assert instrument == "volcanic_eruption"
+            assert cue.output_channel == "event_1"
+
+        assert [(cue.pitch, cue.velocity, cue.duration, cue.pan) for cue, _ in rendered] == [
+            (40, 100, 8.0, 0.0),
+        ] * 2
 
     asyncio.run(scenario())
 
@@ -2710,12 +2817,12 @@ def test_sonification_console_reports_only_emitted_previews(tmp_path, caplog, re
     app = create_app(tmp_path, auto_capture=False, usgs_client=FakeUsgs())
     app.state.service.renderer.play = lambda *args: rendered
     with caplog.at_level("INFO", logger="uvicorn.error"):
-        asyncio.run(app.state.service.preview_instrument("earthquake"))
+        asyncio.run(app.state.service.preview_instrument("seismic_bells"))
     reports = [record.message for record in caplog.records if "sonification:" in record.message]
     assert len(reports) == int(rendered)
     if rendered:
         assert "preview sonification: earthquake, Earthquake preview" in reports[0]
-        assert "instrument=earthquake, channel=preview" in reports[0]
+        assert "instrument=seismic_bells, channel=preview" in reports[0]
         assert "location=18.0000,-35.0000" in reports[0]
 
 

@@ -21,6 +21,8 @@ def cue_with_gain(cue, gain: float, output_channel: str = "preview", *, instrume
     pitch, velocity, duration, pan = cue.pitch, cue.velocity, cue.duration, cue.pan
     if instrument == "tidal_bell":
         pitch, velocity, duration, pan = 50, 116, 2.4, 0.0
+    elif instrument == "volcanic_eruption":
+        pitch, velocity, duration, pan = 40, 100, 8.0, 0.0
     return ScoreCue(
         cue.offset, cue.event, pitch, velocity,
         duration=duration, pan=pan,

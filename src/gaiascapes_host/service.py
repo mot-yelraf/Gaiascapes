@@ -16,9 +16,10 @@ import time
 from collections import deque
 from dataclasses import dataclass, field, fields
 from pathlib import Path
+from zlib import crc32
 
 from gaiascapes.events import GaiaEvent
-from gaiascapes.score import ScoreCue, build_score, event_duration, swell_period_seconds
+from gaiascapes.score import ScoreCue, build_score, swell_period_seconds
 
 from .capture import EventStore
 from .contracts import EventProvider
@@ -46,9 +47,10 @@ from .polling import PollingCoordinator
 from .playback import PlaybackController, render_call
 from .worker import call_client, supports_isolation
 from .performance import PerformancePlayer, cue_with_gain
-from .usgs import UsgsClient
+from .usgs import UsgsClient, normalized_strength
 
 FORECAST_SOURCE_BY_KIND = {"ocean_swell": "open_meteo_marine", "storm_potential": "open_meteo_storm"}
+EARTHQUAKE_VOICES = ("volcanic_eruption", "earthquake")
 
 
 CUE_LONG_POLL_SECONDS = 2.0
@@ -221,7 +223,7 @@ class GaiascapesService:
         self.player = PerformancePlayer(
             self.renderer,
             self._record_replay_cue,
-            lambda cue: self._voices_with_channels(cue.kind),
+            lambda cue: self._playback_voices(cue.event),
         )
         self._glm_sonification_task = None
         self._last_glm_sonification_events = ()
@@ -1090,7 +1092,7 @@ class GaiascapesService:
         self, instrument: str, kind: str = "earthquake", volume: float = 1.0,
         output_channel: str = "preview",
     ) -> dict:
-        """Play a representative cue through the selected host instrument."""
+        """Play the preview for the selected host instrument."""
         if not isinstance(output_channel, str) or output_channel not in {
             "preview", "background", "event_1", "event_2", "event_3"
         }:
@@ -1144,6 +1146,9 @@ class GaiascapesService:
             "storm_potential": (1.0, 35.0, 0.8, 2.4, 75.0, "Storm Outlook preview"),
         }
         latitude, longitude, strength, magnitude, depth, place = examples[kind]
+        voices = EARTHQUAKE_VOICES if instrument in EARTHQUAKE_VOICES else (instrument,)
+        if voices == EARTHQUAKE_VOICES:
+            strength, magnitude = normalized_strength(5.0)
         event = GaiaEvent(
             provider="preview",
             event_id=f"preview-{time.time_ns()}",
@@ -1154,20 +1159,26 @@ class GaiascapesService:
             strength=strength,
             traits={"magnitude": magnitude, "depth_km": depth, "place": place},
         )
-        preview_pitch = 42 if kind == "lightning_flash" else 50
-        preview_duration = event_duration(event) if instrument == "earthquake" else 2.4
-        cue = ScoreCue(
-            0, event, pitch=preview_pitch, velocity=116,
-            duration=preview_duration, pan=0.0,
-        )
+        if voices == EARTHQUAKE_VOICES:
+            example_cue = build_score((event,), event.timestamp, 1.0, 1.0)[0]
+        else:
+            preview_pitch = 42 if kind == "lightning_flash" else 50
+            example_cue = ScoreCue(
+                0, event, pitch=preview_pitch, velocity=116,
+                duration=2.4, pan=0.0,
+            )
         volume = _preview_volume(volume)
-        cue = cue_with_gain(cue, volume, output_channel, instrument=instrument)
-        rendered = await asyncio.to_thread(self.renderer.play, cue, instrument)
-        if rendered is not False:
-            if kind in {"earthquake", "tide_turn", "lightning_flash"}:
+        for voice in voices:
+            cue = cue_with_gain(example_cue, volume, output_channel, instrument=voice)
+            rendered = await asyncio.to_thread(self.renderer.play, cue, voice)
+            if rendered is False:
+                return {"played": False, "instrument": instrument, "kind": kind}
+            if voice == voices[0] and kind in {"earthquake", "tide_turn", "lightning_flash"}:
                 await asyncio.to_thread(self.store.add_events, (event,))
-            self._record_emitted_cue(cue, instrument, volume=volume)
-        return {"played": rendered is not False, "instrument": instrument, "kind": kind}
+            self._record_emitted_cue(cue, voice, volume=volume)
+            if voice == "volcanic_eruption":
+                await asyncio.sleep(cue.duration)
+        return {"played": True, "instrument": instrument, "kind": kind}
 
     def background_announcement_event(self, sequence: int, listener: str | None = None) -> dict | None:
         """Return a retained background event for speech without polling providers."""
@@ -2028,7 +2039,7 @@ class GaiascapesService:
             render = (
                 self.renderer.update_layer if persistent_background else self.renderer.play
             )
-            for instrument, gain, channel in self._voices_with_channels(event.kind):
+            for instrument, gain, channel in self._playback_voices(event):
                 if completed_voices is not None and channel in completed_voices:
                     continue
                 rendered_cue = cue_with_gain(cue, gain, channel, instrument=instrument)
@@ -2059,6 +2070,18 @@ class GaiascapesService:
     def _instruments_for_kind(self, kind: str) -> tuple[str, ...]:
         """Resolve every configured slot that an environmental event triggers."""
         return tuple(instrument for instrument, _gain in self._voices_for_kind(kind))
+
+    def _playback_voices(self, event: GaiaEvent) -> tuple[tuple[str, float, str], ...]:
+        """Choose a consistent sound for the same earthquake in live playback and replay."""
+        voices = self._voices_with_channels(event.kind)
+        if event.kind != "earthquake":
+            return voices
+        # Use the source identity so the choice stays independent of quake measurements.
+        variant = EARTHQUAKE_VOICES[crc32(f"{event.provider}:{event.event_id}".encode()) >> 31]
+        return tuple(
+            (variant if instrument == "earthquake" else instrument, gain, channel)
+            for instrument, gain, channel in voices
+        )
 
     def _voices_with_channels(self, kind: str) -> tuple[tuple[str, float, str], ...]:
         """Keep each selected voice tied to its independent volume channel."""

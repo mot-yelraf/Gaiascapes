@@ -39,8 +39,10 @@ const context = vm.createContext({
     elements.push(element);
     return element;
   },
-  requestAnimationFrame: callback => {frame = callback;},
-  setTimeout: () => {throw new Error('Recording ring must use playback time');},
+  setTimeout: (callback, interval) => {
+    assert.ok(interval >= 40 && interval <= 150);
+    frame = callback;
+  },
 });
 vm.runInContext(source.slice(source.indexOf('function setMapMarkerLocation('),
   source.indexOf('function updateMapBackgroundLocation(')), context);
@@ -103,12 +105,15 @@ const context = vm.createContext({
   eventColors: () => ({kind: 'whale_song', primary: '#123456', inner: '#123456'}),
   animateMapEvent() {},
   document: {
+    documentElement: {dataset: {backgroundAnimation: 'paint'}},
     body: {classList: {remove() {}}},
     createElement: () => ({dataset: {}, remove() {this.removed = true;},
       addEventListener() {}, style: {setProperty(name, value) {this[name] = value;}}}),
   },
-  requestAnimationFrame: callback => frames.push(callback),
-  setTimeout: (callback, delay) => timers.push(delay),
+  setTimeout: (callback, delay) => {
+    if (delay <= 150) frames.push(callback);
+    else timers.push(delay);
+  },
 });
 vm.runInContext(source.slice(source.indexOf('function syncRecordingAnimation('),
   source.indexOf('function animateMapEvent(')), context);
@@ -152,6 +157,28 @@ assert.deepEqual(timers, [4000]); // No expiry timer is attached to paint.
 vm.runInContext("animateCapturedEvent({kind: 'earthquake'}, '', 'event', 60)", context);
 assert.equal(retained, 1); // Events keep their usual bursts in Paint mode.
 assert.deepEqual(timers, [4000, 4000]);
+context.backgroundAnimation.visible = role => role === 'background';
+const visibleWaves = waves.length;
+const mapPulses = [];
+context.animateMapEvent = event => mapPulses.push(event.kind);
+vm.runInContext("animateCapturedEvent({kind: 'lightning_flash'}, 'natural_thunder', 'event', 3.6)", context);
+vm.runInContext("animateCapturedEvent({kind: 'earthquake'}, '', 'event', 3.6)", context);
+assert.deepEqual(mapPulses, ['lightning_flash', 'earthquake']);
+assert.equal(waves.length, visibleWaves);
+assert.deepEqual(timers, [4000, 4000]);
+context.document.documentElement.dataset.backgroundAnimation = 'burst';
+context.backgroundAnimation.retain = () => false;
+let mapDuration;
+context.animateMapEvent = (_, __, ___, duration, player) => {
+  mapDuration = duration;
+  assert.equal(player, audio);
+};
+vm.runInContext("animateCapturedEvent(event, '', 'background', 120, 1, audio)", context);
+assert.equal(mapDuration, 120);
+assert.equal(waves.at(-1).style['--wave-duration'], '3.6s');
+assert.ok(Number(waves.at(-1).style['--wave-scale']) <= 5);
+assert.equal(frames.length, 0);
+assert.equal(timers.at(-1), 4000);
 '''
     result = subprocess.run([node, "-e", LOCALIZED_VM + script, str(source)],
                             capture_output=True, text=True, timeout=10)
@@ -304,7 +331,7 @@ const source = fs.readFileSync(process.argv[1], 'utf8');
 const duration = Number(process.argv[3]);
 const players = [], requests = [];
 const countdowns = Array.from({length: 2}, () => ({
-  dataset: {mediaUrl: '/test.wav'}, setAttribute() {},
+  dataset: {mediaUrl: '/test.wav'}, labelUpdates: 0, setAttribute() {this.labelUpdates++;},
 }));
 let now = 0, fade;
 const context = vm.createContext({
@@ -345,6 +372,7 @@ context.cue = {sequence: 42, recording_rotation: true, duration: 24.5, volume: 1
   first.currentTime = .6;
   vm.runInContext('updateRecordingCountdown()', context);
   assert.equal(countdowns[0].textContent, duration === 74 ? '−1:14' : '−0:01');
+  assert.equal(countdowns[0].labelUpdates, 1);
   first.duration = NaN;
   vm.runInContext('updateRecordingCountdown()', context);
   assert.equal(countdowns[0].hidden, true);

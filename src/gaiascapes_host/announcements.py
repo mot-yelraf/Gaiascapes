@@ -94,6 +94,11 @@ def _recording_names_from_event(event: dict) -> tuple[str, str]:
     title = re.sub(r"\s+(?:vocalizations?|song|calls?|whistles?|clicks?)(?:\s+.*)?$", "", title, flags=re.I)
     species = str(traits.get("common_name") or title or traits.get("scientific_name") or "").strip()
     place = str(traits.get("place") or traits.get("region_name") or "").strip()
+    if event["kind"] == "whale_song":
+        # SanctSound names append a two-letter, two-digit hydrophone code.
+        region, _, site = place.rpartition(" · ")
+        if re.fullmatch(r"[A-Z]{2}[0-9]{2}", site, flags=re.I):
+            place = region
     coordinates = re.sub(r"\b(?:latitude|longitude|lat|lon|long)\b", "", place, flags=re.I)
     if ((re.search(r"\d", place)
          and not re.search(r"[^\W\d_]", re.sub(r"[NSEWnsew]", "", coordinates)))
@@ -119,7 +124,7 @@ def localized_recording_announcement(event: dict, language: str) -> tuple[str, b
         return _spoken_text(species, place), False
     catalog = recording_names(language)
     known_species = catalog.get("species", {}).get(species.casefold())
-    # SanctSound appends a public site code to the curated location.
+    # Localize the region in catalog names that still include a site code.
     place_name, separator, site = place.partition(" · ")
     known_place = catalog.get("places", {}).get(place_name.casefold())
     display_place = known_place + separator + site if known_place else place

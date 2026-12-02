@@ -15,9 +15,12 @@
   };
   let canvas = null, context = null, frame = null, previous = null;
   let resizeObserver = null, outlineObserver = null;
-  let width = 1, height = 1, elapsed = 0, included = true;
+  let width = 1, height = 1, elapsed = 0, included = true, paused = false;
   let palette = "aurora", boundary = [];
   const count = 5000, samples = 192;
+  const frameInterval = 1000 / 30;
+  let particleBudget = count, drawInterval = frameInterval, lastDraw = null;
+  let drewLastFrame = false, recordingLevel = 0, steadyFrames = 0;
   const flockSpeeds = [-.043, .052, -.038, .047, -.056];
 
   function measureBoundary() {
@@ -61,28 +64,34 @@
     draw();
   }
 
-  function colorAt(position) {
-    if (palette === "random") return `hsl(${(position * 72) % 360} 52% 52%)`;
+  function colorAt(position, brightness) {
+    if (palette === "random") return `hsl(${(position * 72) % 360} 52% ${52 * brightness}%)`;
     const colors = palettes[palette];
     const wrapped = ((position % colors.length) + colors.length) % colors.length;
     const index = Math.floor(wrapped), blend = wrapped - index;
     const start = parseInt(colors[index].slice(1), 16);
     const end = parseInt(colors[(index + 1) % colors.length].slice(1), 16);
-    const channels = [16, 8, 0].map(shift => Math.round(
-      ((start >> shift) & 255) * (1 - blend) + ((end >> shift) & 255) * blend));
+    const channels = [16, 8, 0].map(shift => Math.min(255, Math.round(brightness * (
+      ((start >> shift) & 255) * (1 - blend) + ((end >> shift) & 255) * blend))));
     return `rgb(${channels.join(", ")})`;
   }
 
   function draw() {
-    if (!context || !boundary.length) return;
+    if (!context || !boundary.length || paused) return;
     context.clearRect(0, 0, width, height);
     const thickness = Math.max(48, Math.min(180, Math.min(width, height) * .28));
-    const colors = Array.from({length: 12}, (_, index) => colorAt(elapsed / 22 + index / 6));
-    particles.forEach(particle => {
+    const brightness = 1 + .6 * recordingLevel;
+    const colors = Array.from({length: 12}, (_, index) => colorAt(elapsed / 22 + index / 6, brightness));
+    const flocks = flockSpeeds.map((speed, index) => ({
+      phase: elapsed * speed + index * Math.PI * 2 / flockSpeeds.length,
+      spread: .5 + .24 * Math.sin(elapsed * .17 + index * 2),
+      wobble: Math.sin(elapsed * .21 + index),
+    }));
+    for (let particleIndex = 0; particleIndex < particleBudget; particleIndex++) {
+      const particle = particles[particleIndex];
       // Clouds circulate independently, with waves that stretch their tails
       // and roll their cross sections. No discrete wing shapes or wingbeats.
-      const phase = elapsed * flockSpeeds[particle.group] + particle.group * Math.PI * 2 / flockSpeeds.length;
-      const spread = .5 + .24 * Math.sin(elapsed * .17 + particle.group * 2);
+      const {phase, spread, wobble} = flocks[particle.group];
       const angle = phase + particle.along * spread
         + .1 * Math.sin(particle.along * 5 + elapsed * .23 + particle.depth * 3);
       const position = ((angle / (Math.PI * 2) % 1 + 1) % 1) * samples;
@@ -91,7 +100,7 @@
       const roll = Math.sin(particle.along * 6 - elapsed * .55 + particle.phase);
       const envelope = Math.sqrt(Math.max(0, 1 - particle.along * particle.along / 4));
       const offset = -10 + thickness * (.02 + envelope *
-        (.05 + particle.depth * .85 + .14 * roll * Math.sin(elapsed * .21 + particle.group)));
+        (.05 + particle.depth * .85 + .14 * roll * wobble));
       const x = a.x + (b.x - a.x) * blend + (a.nx + (b.nx - a.nx) * blend) * offset;
       const y = a.y + (b.y - a.y) * blend + (a.ny + (b.ny - a.ny) * blend) * offset;
       context.fillStyle = colors[particle.color];
@@ -100,28 +109,45 @@
       context.ellipse(x, y, particle.size * 1.5, particle.size * .65,
         angle + roll * .5, 0, Math.PI * 2);
       context.fill();
-    });
+    }
     context.globalAlpha = 1;
   }
 
   function tick(now) {
     frame = null;
-    if (!canvas || !included || document.hidden || reducedMotion.matches) return;
-    if (previous === null) previous = now;
-    if (now - previous >= 1000 / 30) {
-      elapsed += Math.min(.05, (now - previous) / 1000);
-      previous = now;
+    if (!canvas || !included || paused || document.hidden || reducedMotion.matches) return;
+    if (drewLastFrame && now - previous > 50) {
+      // Give a software renderer time for input and the rest of the page.
+      particleBudget = Math.max(1000, Math.round(particleBudget * .65));
+      drawInterval = Math.min(400, (now - previous) * 2);
+      steadyFrames = 0;
+    } else if (drewLastFrame) {
+      drawInterval = Math.max(frameInterval, drawInterval * .9);
+      if (particleBudget < count && ++steadyFrames >= 60) {
+        particleBudget = Math.min(count, particleBudget + 500);
+        steadyFrames = 0;
+      }
+    }
+    previous = now;
+    drewLastFrame = false;
+    if (lastDraw === null) lastDraw = now;
+    if (now - lastDraw >= drawInterval) {
+      elapsed += Math.min(.4, (now - lastDraw) / 1000);
+      lastDraw = now;
       draw();
+      drewLastFrame = true;
     }
     frame = requestAnimationFrame(tick);
   }
 
-  function syncMotion() {
+  function syncMotion(redraw = true) {
     if (frame !== null) cancelAnimationFrame(frame);
     frame = null;
     previous = null;
-    if (!canvas) return;
-    draw();
+    lastDraw = null;
+    drewLastFrame = false;
+    if (!canvas || paused) return;
+    if (redraw || reducedMotion.matches) draw();
     if (included && !document.hidden && !reducedMotion.matches) frame = requestAnimationFrame(tick);
   }
 
@@ -135,6 +161,18 @@
   function setVisible(value) {
     included = value;
     syncMotion();
+  }
+
+  /** Suspend hidden canvas work without drawing during the Settings transition. */
+  function setPaused(value) {
+    if (paused === value) return;
+    paused = value;
+    syncMotion(false);
+  }
+
+  /** Apply recording brightness the next time the cloud is drawn. */
+  function setRecordingLevel(value) {
+    recordingLevel = value;
   }
 
   /** Show the cloud immediately, without needing a sound cue. */
@@ -182,6 +220,11 @@
     if (frame !== null) cancelAnimationFrame(frame);
     frame = null;
     previous = null;
+    lastDraw = null;
+    drewLastFrame = false;
+    particleBudget = count;
+    drawInterval = frameInterval;
+    steadyFrames = 0;
     elapsed = 0;
     canvas?.remove();
     canvas = null;
@@ -198,5 +241,5 @@
     reducedMotion.removeEventListener("change", syncMotion);
   }
 
-  globalThis.murmuration = {start, stop, setPalette, setVisible};
+  globalThis.murmuration = {start, stop, setPalette, setVisible, setPaused, setRecordingLevel};
 })();

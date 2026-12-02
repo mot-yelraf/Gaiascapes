@@ -12,8 +12,8 @@
   <link rel="icon" href="/static/gaia-scape-icon.png?v={{ version }}" type="image/png">
 </head>
 <body data-local-playback="{{ 'true' if local_playback else 'false' }}">
-  {% set background_choices = (mammal_labels.items() | list) + [("birdsong", "Birdsong"), ("frog_calls", "Frog Calls"), ("whale_song", "Whale Song"), ("dolphin_calls", "Dolphin Calls"), ("waterfall", "Waterfall"), ("ocean_swell", "Ocean Swells"), ("storm_potential", "Storm Outlook"), ("random", "Random"), ("none", "None")] %}
-  {% set event_choices = [("earthquake", "Earthquake"), ("natural_thunder", "Thunder"), ("seismic_bells", "Seismic Tone"), ("tidal_bell", "Tidal Tone"), ("none", "None")] %}
+  {% set background_choices = (mammal_labels.items() | list) + [("birdsong", "Birdsong"), ("frog_calls", "Frog Calls"), ("whale_song", "Whale Song"), ("dolphin_calls", "Dolphin Calls"), ("waterfall", "Waterfall"), ("ocean_swell", "Ocean Swells"), ("storm_potential", "Storm Outlook"), ("random", "Random"), ("none", "Off")] %}
+  {% set event_choices = [("earthquake", "Eruptions & Quakes"), ("natural_thunder", "Thunder"), ("seismic_bells", "Seismic Tone"), ("tidal_bell", "Tidal Tone"), ("none", "Off")] %}
   {% set background_names = dict(background_choices) %}
   {% set event_names = dict(event_choices, lightning_glass="Lightning R2D2", test_tone="440 Hz Test Tone") %}
   <div class="event-pulse-layer" id="eventPulseLayer" aria-hidden="true"></div>
@@ -75,12 +75,11 @@
           <desc id="worldMapDescription">{{ tr("{projection} projection with land cover, mountain relief, ocean depth shading, latitude and longitude grid, approximate system location, recent environmental locations, and animated sound cues.", projection="Eckert IV" if map_projection == "eckert_iv" else "Robinson") }}</desc>
           <desc id="worldMapInstructions">{{ tr("Click or tap a location to zoom in. Press Enter or Space to zoom to the latest marker or the map center.") }}</desc>
           <defs>
-            <radialGradient id="mapOcean" cx="50%" cy="44%" r="68%"><stop offset="0" stop-color="#173e48"/><stop offset=".62" stop-color="#0d2f39"/><stop offset="1" stop-color="#09232b"/></radialGradient>
             <clipPath id="mapGlobeClip"><path id="mapGlobeClipPath"/></clipPath>
           </defs>
           <path class="map-glow" id="mapGlowPath"/>
           <path class="map-ocean" id="mapOceanPath"/>
-          <image data-map-terrain href="/static/world-terrain-{{ map_projection }}{{ "-" ~ map_center_longitude if map_center_longitude else "" }}.png" x="69" y="222" width="886" height="580" clip-path="url(#mapGlobeClip)" aria-hidden="true"/>
+          <image data-map-terrain href="/static/world-terrain-{{ map_projection }}{{ "-" ~ map_center_longitude if map_center_longitude else "" }}.png" x="69" y="222" width="886" height="580" aria-hidden="true"/>
           <g id="mapGridLayer" clip-path="url(#mapGlobeClip)" aria-hidden="true"></g>
           <g id="mapHistoryLayer" clip-path="url(#mapGlobeClip)" aria-hidden="true"></g>
           <g id="mapBackgroundLayer" clip-path="url(#mapGlobeClip)" aria-hidden="true"></g>
@@ -159,7 +158,7 @@
 
   <dialog class="settings-dialog" id="settingsDialog" aria-labelledby="settingsTitle">
     <div class="dialog-toast-stack" id="settingsToasts" aria-live="polite" aria-atomic="true"></div>
-    <form id="settingsForm">
+    <form id="settingsForm"{% if "kma_lightning" in enabled_sources %} data-kma-enabled{% endif %}>
       <header class="modal-header">
         <div><p class="eyebrow">Gaiascape {{ version }}</p><h2 id="settingsTitle">{{ tr("Settings") }}</h2></div>
         <button class="icon-button" type="button" data-close-settings aria-label="{{ tr('Close Settings') }}">×</button>
@@ -179,11 +178,6 @@
             <div class="event-list" id="eventList" data-history-hours="{{ default_hours }}"><p class="empty">{{ tr("No captured events yet.") }}</p></div>
           </section>
           <section class="settings-pane" data-pane="theme" hidden>
-            <div class="pane-heading"><div><h3>{{ tr("Language") }}</h3><p>{{ tr("System uses this device’s preferred language and falls back to English.") }}</p></div></div>
-            <label class="settings-field" for="languageMode"><span>{{ tr("Interface language") }}</span><select id="languageMode">
-              <option value="system" {% if display_settings.language_mode == "system" %}selected{% endif %}>{{ tr("System") }}</option>
-              <option value="english" lang="en" {% if display_settings.language_mode == "english" %}selected{% endif %}>English</option>
-            </select></label>
             <div class="pane-heading"><div><h3>{{ tr("Theme") }}</h3><p>{{ tr("Choose a light palette for Gaiascapes and its dialogs.") }}</p></div></div>
             <fieldset class="theme-options">
               <legend>{{ tr("Appearance") }}</legend>
@@ -220,6 +214,11 @@
                 </div>
               </div>
             </fieldset>
+            <div class="pane-heading"><div><h3>{{ tr("Language") }}</h3><p>{{ tr("System uses this device’s preferred language and falls back to English.") }}</p></div></div>
+            <label class="settings-field" for="languageMode"><span>{{ tr("Interface language") }}</span><select id="languageMode">
+              <option value="system" {% if display_settings.language_mode == "system" %}selected{% endif %}>{{ tr("System") }}</option>
+              <option value="english" lang="en" {% if display_settings.language_mode == "english" %}selected{% endif %}>English</option>
+            </select></label>
             <div class="pane-heading"><div><h3>{{ tr("Map") }}</h3><p>{{ tr("Choose the projection and center longitude for both maps.") }}</p></div></div>
             <div class="location-editor-options">
               <label class="settings-field" for="mapProjection"><span>{{ tr("Projection Model") }}</span><select id="mapProjection">
@@ -363,16 +362,6 @@
                   <label for="eumetsatConsumerSecret"><span>{{ tr("Consumer Secret") }}</span><input id="eumetsatConsumerSecret" type="password" autocomplete="new-password" placeholder="{% if eumetsat_credentials_configured %}Saved — enter only to replace{% else %}EUMETSAT Consumer Secret{% endif %}"></label>
                 </div>
               </article>
-              <article class="source-tile" aria-label="{{ tr('KMA lightning') }}">
-                <div class="source-title">
-                  <label for="sourceKma"><input id="sourceKma" type="checkbox" data-credentials-configured="{{ 'true' if kma_credentials_configured else 'false' }}" aria-describedby="sourceKmaHint" {% if "kma_lightning" in enabled_sources %}checked{% endif %}><strong>{{ tr("KMA lightning · South Korea") }}</strong></label>
-                  <small class="source-hint" id="sourceKmaHint" role="tooltip">{{ tr("Observed lightning from the Korea Meteorological Administration. Updated every five minutes.") }}</small>
-                </div>
-                <label class="source-art" for="sourceKma" aria-label="{{ tr('Toggle KMA lightning') }}"><img src="/static/sound-natural_thunder.svg" width="512" height="512" alt=""></label>
-                <div class="source-credentials" id="kmaCredentials"{% if "kma_lightning" not in enabled_sources %} hidden{% endif %}>
-                  <label for="kmaApiKey"><span>{{ tr("KMA API key") }}</span><input id="kmaApiKey" type="password" autocomplete="new-password" placeholder="{{ tr('Saved — enter only to replace' if kma_credentials_configured else 'KMA API key') }}"></label>
-                </div>
-              </article>
               <article class="source-tile" aria-label="{{ tr('NOAA GOES GLM lightning') }}">
                 <div class="source-title">
                   <label for="sourceGlm"><input id="sourceGlm" type="checkbox" aria-describedby="sourceGlmHint" {% if "noaa_glm" in enabled_sources %}checked{% endif %}><strong>{{ tr("NOAA GOES GLM lightning") }}</strong></label>
@@ -403,7 +392,7 @@
                 {% set legacy = instrument_slots[slot] not in options | map(attribute=0) | list %}
                 {% set choices = options + [(instrument_slots[slot], "Retired sound")] if legacy else options %}
                 {% set ordered_choices = (choices | rejectattr("0", "equalto", "random") | sort(attribute=1)) + (choices | selectattr("0", "equalto", "random") | list) %}
-                <option value="none" {% if instrument_slots[slot] == "none" %}selected{% endif %}>{{ tr("None") }}</option>
+                <option value="none" {% if instrument_slots[slot] == "none" %}selected{% endif %}>{{ tr("Off") }}</option>
                 {% for instrument, name in ordered_choices if instrument != "none" %}<option value="{{ instrument }}" {% if instrument == instrument_slots[slot] %}selected{% if legacy %} data-legacy{% endif %}{% endif %}>{{ tr(name) }}</option>{% endfor %}
               </select>
               <div class="sound-picker" data-sound-picker data-select="{{ prefix }}Instrument" aria-label="{{ tr('{label} choices', label=tr(label)) }}">
@@ -416,22 +405,14 @@
             </article>
             {% endmacro %}
             <div class="background-sound-row">
-              <article class="sound-tile units-tile" aria-label="{{ tr('Display units') }}">
-                <h4>{{ tr("Units") }}</h4>
-                <select id="displayUnits" hidden aria-label="{{ tr('Display units') }}"><option value="metric" {% if units == "metric" %}selected{% endif %}>{{ tr("Metric") }}</option><option value="imperial" {% if units == "imperial" %}selected{% endif %}>{{ tr("Imperial") }}</option></select>
-                <div class="sound-picker" data-sound-picker data-select="displayUnits" data-art-prefix="units" aria-label="{{ tr('Units choices') }}">
-                  <div class="sound-track" role="radiogroup" aria-label="{{ tr('Display units choices') }}"></div>
-                  <div class="sound-navigation"><button type="button" data-sound-step="-1" aria-label="{{ tr('Previous units') }}">←</button><span class="sound-position" aria-live="polite"></span><button type="button" data-sound-step="1" aria-label="{{ tr('Next units') }}">→</button></div>
-                </div>
-                <p class="units-note">{{ tr("Distance · temperature · speed") }}</p>
-              </article>
+              {{ sound_tile("Background", "background", "background", background_choices, "background") }}
               <article class="sound-tile announcement-tile" id="announcementTile" data-enabled="{{ 'true' if announcements_enabled else 'false' }}" data-voice="{{ announcement_voice }}" data-volume="{{ announcement_volume }}" aria-label="{{ tr('Announce Background') }}">
                 <h4>{{ tr("Announce Background") }}</h4>
                 <label class="announcement-dialect" for="announcementVoice">{{ tr("Dialect") }}
                   <select id="announcementVoice">{% for voice, label in announcement_voices.items() %}<option value="{{ voice }}" {% if announcement_voice == voice %}selected{% endif %}>{{ tr(label) if voice == "interface" else label }}</option>{% endfor %}</select>
                 </label>
                 <select id="announcementVariant" data-variant="{{ announcement_variant }}" hidden>
-                  <option value="none" {% if not announcements_enabled %}selected{% endif %}>{{ tr("None") }}</option>
+                  <option value="none" {% if not announcements_enabled %}selected{% endif %}>{{ tr("Off") }}</option>
                   {% for variant in announcement_variants %}<option value="{{ variant }}" {% if announcements_enabled and announcement_variant == variant %}selected{% endif %}>{{ tr("System" if variant == "default" else variant | capitalize) }}</option>{% endfor %}
                 </select>
                 <div class="sound-picker" data-sound-picker data-select="announcementVariant" data-text-only>
@@ -441,7 +422,15 @@
                 <label class="volume-control" for="announcementVolume"><input id="announcementVolume" type="range" min="0" max="100" step="1" value="{{ (announcement_volume * 100) | round | int }}" aria-label="{{ tr('Announcement volume') }}"><output>{{ (announcement_volume * 100) | round | int }}%</output></label>
                 <span id="announcementStatus" role="status" aria-live="polite"></span>
               </article>
-              {{ sound_tile("Background", "background", "background", background_choices, "background") }}
+              <article class="sound-tile units-tile" aria-label="{{ tr('Display units') }}">
+                <h4>{{ tr("Units") }}</h4>
+                <select id="displayUnits" hidden aria-label="{{ tr('Display units') }}"><option value="metric" {% if units == "metric" %}selected{% endif %}>{{ tr("Metric") }}</option><option value="imperial" {% if units == "imperial" %}selected{% endif %}>{{ tr("Imperial") }}</option></select>
+                <div class="sound-picker" data-sound-picker data-select="displayUnits" data-art-prefix="units" aria-label="{{ tr('Units choices') }}">
+                  <div class="sound-track" role="radiogroup" aria-label="{{ tr('Display units choices') }}"></div>
+                  <div class="sound-navigation"><button type="button" data-sound-step="-1" aria-label="{{ tr('Previous units') }}">←</button><span class="sound-position" aria-live="polite"></span><button type="button" data-sound-step="1" aria-label="{{ tr('Next units') }}">→</button></div>
+                </div>
+                <p class="units-note">{{ tr("Distance · temperature · speed") }}</p>
+              </article>
             </div>
             <div class="event-mapping-grid sound-event-grid">
               {% for number in range(1, 4) %}
@@ -454,11 +443,8 @@
             <div class="pane-heading"><div class="sound-location-heading"><h3>{{ tr("Sound locations") }}</h3><span id="soundLocationCoordinates" aria-live="polite" hidden></span></div></div>
             <div class="location-editor-tabs" role="group" aria-label="{{ tr('Sound catalog') }}">
               <button type="button" title="{{ tr('Choose Xeno-canto in Sound Sources to edit Birdsong regions. Recordings come from within 100 km of each point.') }}" data-location-catalog="birdsong">{{ tr("Birdsong") }}</button>
-              <button type="button" title="{{ tr('Choose verified dolphin recording sites.') }}" data-location-catalog="dolphin_calls">{{ tr("Dolphin Calls") }}</button>
-              <button type="button" title="{{ tr('Edit Frog Calls regions. Recordings come from within 100 km of each point.') }}" data-location-catalog="frog_calls">{{ tr("Frog Calls") }}</button>
               <button type="button" class="is-active" title="{{ tr('Select a numbered location, then click the map to move it. Edit its name or coordinates in the list. Each sound uses exactly 19 locations.') }}" data-location-catalog="ocean_swell">{{ tr("Ocean Swells") }}</button>
               <button type="button" title="{{ tr('Select a numbered location, then click the map to move it. Edit its name or coordinates in the list. Each sound uses exactly 19 locations.') }}" data-location-catalog="storm_outlook">{{ tr("Storm Outlook") }}</button>
-              <button type="button" title="{{ tr('Choose verified whale recording sites.') }}" data-location-catalog="whale_song">{{ tr("Whale Song") }}</button>
             </div>
             <div class="location-editor-toolbar">
               <strong id="forecastLocationCount">{{ tr("19 / 19 locations") }}</strong>
