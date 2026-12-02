@@ -196,9 +196,6 @@ def complete_inventory():
                           'max': '11' if key.endswith('LightningSampleRate') else '100', 'pane': 'instruments'}
                      for key in RANGE_FIELDS})
     inventory['_controls'] = controls
-    inventory['_locations'] = {kind: [{'id': 'site-1', 'name': 'First site', 'selected': True},
-                                     {'id': 'site-2', 'name': 'Second site', 'selected': False}]
-                               for kind in ('whale_song', 'dolphin_calls')}
     return inventory
 
 
@@ -212,7 +209,10 @@ def test_complete_plan_covers_every_control_value_and_location_actions():
         covered = {str(case['covers'][control]) for case in plan if control in case['covers']}
         assert {str(value) for value in required_values(metadata)} <= covered, control
     cases = {case['case_id'] for case in plan}
-    for catalog in ('birdsong', 'frog_calls', 'ocean_swell', 'storm_outlook'):
+    assert {case.split('/')[1] for case in cases if case.startswith('locations/')} == {
+        'birdsong', 'ocean_swell', 'storm_outlook',
+    }
+    for catalog in ('birdsong', 'ocean_swell', 'storm_outlook'):
         assert {f'locations/{catalog}/{action}' for action in ('edit', 'map', 'restore')} <= cases
     assert 'history/view' in cases and 'locations/birdsong/read-only' in cases
     assert all('password' not in case.get('extra', {}) for case in plan)

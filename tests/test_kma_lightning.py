@@ -53,9 +53,11 @@ def test_kma_settings_and_capture(tmp_path, monkeypatch):
             assert "private-test-key" not in response.text
         sources = home.text.split('data-pane="sources"', 1)[1].split('</section>', 1)[0]
         assert 'lightningSourcesHeading' not in sources
+        assert 'id="sourceKma"' not in sources and 'id="kmaApiKey"' not in sources
+        assert 'id="settingsForm" data-kma-enabled' in home.text
         group = sources.split('aria-labelledby="eventSourcesHeading"', 1)[1]
         positions = [group.index(f'id="{source}"') for source in
-                     ("sourceMtgLi", "sourceKma", "sourceGlm", "sourceUsgs")]
+                     ("sourceMtgLi", "sourceGlm", "sourceUsgs")]
         assert positions == sorted(positions)
 
     observed = datetime.now(timezone.utc).isoformat(sep=" ")

@@ -36,9 +36,9 @@ to a case. Discovery fails if an unknown control is encountered. The plan covers
 - Every discrete lightning sample-rate value on each of the three synchronized
   sliders. Continuous percentage sliders cover minimum, midpoint, and maximum;
   sound gains also receive the existing quarter-volume transition checks.
-- Names and coordinates for all 19 locations in each editable catalog, marker
-  movement through the map, and Restore defaults. Each offered marine site's
-  inclusion checkbox receives both states. Commons Birdsong read-only behavior
+- Names and coordinates for all 19 locations in Xeno-canto Birdsong, Ocean
+  Swells, and Storm Outlook, plus marker movement and Restore defaults.
+  Commons Birdsong read-only behavior
   is checked explicitly. All edits are confined to disposable runtime data.
 - Sound-picker arrow and keyboard navigation, all four Preview buttons, device
   listen/mute controls, and opening the read-only Event History tab.

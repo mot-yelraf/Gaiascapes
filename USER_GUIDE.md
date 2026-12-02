@@ -6,13 +6,9 @@ This guide explains the controls in Gaiascapes. Installation and system setup ar
 
 Peace Hill Studios hope you find the app fun and educational with soothing background sounds.
 
-The opening map and Whale Song settings screenshots were captured on 30 November 2026 using temporary installations. The Sound Sources, Display, Map View options, and map magnifier screenshots were captured on 22 November 2026. The remaining screenshots date from 29 October 2026 and may show earlier controls. Source and sound selections illustrate example setups. The mobile images show Safari’s 390 × 844 responsive viewport.
-
 ## Map View
 
-The map is always visible in the main window, with the themed animation behind it.
-
-The legend distinguishes background locations, event locations, and **My location**. Moving the pointer over the map displays coordinates. The system-location marker, when available, shows the host’s approximate location derived from its public IP address. Background locations come from **Sound Locations**; the host location can seed location 1 for Xeno-canto Birdsong and Storm Outlook at startup (see [Location privacy](#location-privacy)).
+The legend distinguishes background locations, event locations, and **My location**. Moving the pointer over the map displays coordinates. The system-location marker, when available, shows the host’s approximate location derived from its public IP address. Background locations come from the sound’s location catalog; the host location can seed location 1 for Xeno-canto Birdsong and Storm Outlook at startup (see [Location privacy](#location-privacy)).
 
 The main view is the map, with the animated themed background behind it. Use the **Previous**, **Play/Pause**, and **Next** controls beside the title. Playback status and errors appear beside the controls. Open Settings with the **gear (⚙)** in its themed pill, centered beneath the playback strip. Settings contains **Sound Sources**, **Sound Choices**, **Sound Locations**, **Display**, and finally **Event History**. The version appears above the Settings heading.
 
@@ -28,34 +24,49 @@ With the world map focused, press **Enter** or **Space** to open the magnifier a
 
 1. Open Gaiascapes and select the **gear (⚙)** to open Settings.
 2. In **Sound Sources**, enable the source you want. **Birdsong → Wikimedia Commons** works without an API key. Sources that need credentials show their fields when enabled.
-3. In **Sound Choices**, use the arrows under **Background** to choose a sound, and set its volume. Choose event sounds independently, or select **None** for quiet event slots.
+3. In **Sound Choices**, use the arrows under **Background** to choose a sound, and set its volume. Choose event sounds independently, or select **Off** for quiet event slots.
 4. Select **Save settings** and wait for **Settings saved.** Close Settings with **×**.
 5. Press **Play**. On another device, also enable **Settings → Sound Choices → Listen on this device**. Press **Pause** to stop the shared soundscape; **Mute this device** affects only that listening browser.
 
-For synthesized backgrounds or event voices, the host’s SuperCollider renderer must be running. Recorded animal sounds, the map, settings, and event history can operate without it.
+For synthesized backgrounds or event voices, the host’s SuperCollider renderer must be running. Recorded backgrounds, the map, settings, and event history can operate without it.
 
 ### Playback controls
 
-Playback uses continuous sound: new event voices play over a rotating background.
-The center **Play/Pause** button starts or pauses the soundscape while enabled feeds
-continue collecting observations. **Previous** plays the prior animal recording
-when one is available in the current session. **Next** plays the following recording
-automatically. Capture/replay remains available through the API;
-the UI has no mode selector or replay controls.
+New event voices play over a rotating background. The center **Play/Pause**
+button starts or pauses the soundscape while enabled feeds continue collecting
+observations. With a recorded background selected, use **Previous** or **Next**
+to play the adjacent recording. With **Random** selected as the background,
+**Next** advances to another available sound and **Previous** goes back through
+recordings. **Recent recordings**, beside the playback controls, lets you replay
+one of the last five distinct recordings when its source is available for the
+current background. The list lasts until the host app restarts. Event history
+replay remains available through the API.
 
-Ocean Swells and Storm Outlook normally advance to another background location approximately every **23 seconds**. Wildlife recordings use their audio length instead. Network searches and downloads can take longer. Wildlife recordings are archived audio, even while the app is in Continuous mode.
+Storm Outlook normally advances about every **23 seconds**. Ocean Swells normally
+advances after three cycles of the modeled swell period, using the configured
+interval when no period is available. Recorded backgrounds use the clip length.
+Network searches and downloads can take longer.
 
-For **Birdsong, Frog Calls, Whale Song, and Dolphin Calls**, each location visit plays one complete recording once. Short recordings do not loop, and long recordings are not cut off after 23 seconds. The player requests the next location during the final **three seconds**, or final **10%** of a short clip, and fades between recordings while the outgoing clip finishes. A first-time download can leave a gap between clips. Keep a browser opened locally on the host, or the host’s desktop player, open for the recording rotation to advance. A remote listening browser does not advance that rotation. **Preview** remains an eight-second sample; **Pause** or changing the background can interrupt a recording.
+Each visit to a recorded location plays one clip. The player requests the next
+location during the last **10%** of the clip, up to **three seconds** before it
+ends, and fades between recordings. A first-time download can leave a gap.
+Keep the host’s desktop player or a browser on the host open to advance the
+rotation. **Preview** plays up to eight seconds of a recording. **Pause** or
+changing the background can interrupt a recording.
 
 Saving a new recorded Background choice starts caching its next archive recording, even while playback is paused. During playback, Gaiascapes prepares one recording ahead for the selected background. A slow search or download can still leave a gap.
 
-Wikimedia Commons Birdsong, Xeno-canto Birdsong, Frog Calls, Whale Song, and Dolphin Calls each have **19 default locations**. Mammal collections use their smaller, fixed site lists. The first pass plays the first available recording at each location. The next pass plays the second recording at each location, and later passes continue through each location's list before wrapping. A location with one verified recording repeats it on each pass. Marine playback follows the included subset when you exclude sites.
+Wikimedia Commons Birdsong, Xeno-canto Birdsong, Frog Calls, Whale Song, and
+Dolphin Calls each have **19 default locations**. The mammal collections and
+Waterfall use their own fixed sites. When a location has multiple recordings,
+successive visits advance through them and then wrap. A location with a single
+recording repeats it on each pass.
 
 ### Status tiles
 
-The map shows a tile for each sound selected in **Sound Choices**, in the order **Background**, **Event 1**, **Event 2**, and **Event 3**. Each heading shows the selected sound, such as **Dolphin Calls** or **Thunder**. Choices set to **None** have no tile. On desktop, the row uses nearly the full window width. Up to four tiles fit across, and each tile keeps its size as choices change. The group stays centered, and on mobile the tiles stack.
+The map shows a tile for each sound selected in **Sound Choices**, in the order **Background**, **Event 1**, **Event 2**, and **Event 3**. Each heading shows the selected sound, such as **Dolphin Calls** or **Thunder**. Choices set to **Off** have no tile. On desktop, the row uses nearly the full window width. Up to four tiles fit across, and each tile keeps its size as choices change. The group stays centered, and on mobile the tiles stack.
 
-The background tile shows the current location, recording credits or forecast measurements, and any lookup progress or errors. Event tiles show the latest matching observation. Earthquake tiles can show a captured observation before a sound plays. **Not yet** means there is no matching event to show.
+The background tile shows the current location, recording credits or forecast measurements, and any lookup progress or errors. Event tiles show the latest matching observation. **Eruptions & Quakes** and **Seismic Tone** can show a captured earthquake before a sound plays. **Not yet** means there is no matching event to show.
 
 ## Saving settings
 
@@ -67,11 +78,11 @@ Theme and Background Animation are saved with the installation when you click **
 
 ## Sound Sources
 
-Open **Settings → Sound Sources**. The background section lists animal vocalizations alphabetically, with the two Open-Meteo tiles on a separate row below them. Event sound sources appear below the background section. Click a checkbox or its artwork to enable or disable that source. Hover over a title, or focus its checkbox, for its explanation.
+Open **Settings → Sound Sources**. The background section lists animal vocalizations alphabetically, followed by **Waterfall** and then the two **Open-Meteo** tiles. Event sound sources follow the background section. Click a checkbox or its artwork to enable or disable that source. Hover over a title, or focus its checkbox, for its explanation.
 
 ![Sound Sources with Xeno-canto selected for Birdsong and empty shared API-key fields for Birdsong and Frog Calls](docs/images/user-guide/05-sound-sources.png)
 
-**Sound Sources** determines which providers are available. **Sound Choices** determines which of their sounds play. Enabling several background sources does not mix them together: there is one Background sound selection. Save source changes before using Preview.
+**Sound Sources** determines which providers are available. Choose a single **Background** in **Sound Choices**, or select **Random** to rotate among enabled backgrounds one at a time. Save source changes before using Preview.
 
 **Bears, Canine Calls, Elephants, Feline Calls, and Primates** each have an animal tile
 with an enable checkbox in Background sound sources and an entry in the Sound
@@ -101,15 +112,16 @@ animal labels are used where species identification is unresolved. See the
 | --- | --- | --- |
 | **Bears** | Bundled brown and grizzly bear, American black bear, and giant panda calls from North America, Europe, and Asia. | No key or download; no editable location catalog. |
 | **Birdsong** | Archived bird recordings. The **Birdsong source** selector chooses Wikimedia Commons or Xeno-canto. | **Wikimedia Commons:** no key; uses 19 curated locations. **Xeno-canto:** [shared API key](#xeno-canto-for-birdsong-and-frog-calls); uses 19 editable regions with searches within 100 km of each center. |
-| **Dolphin Calls** | Dolphin recordings from NOAA and other verified archives at 19 locations. | No key. Select included sites in Sound Locations. |
-| **Frog Calls** | Xeno-canto frog and toad recordings near the chosen region centers. | The same [Xeno-canto API key](#xeno-canto-for-birdsong-and-frog-calls) as Birdsong. Its 19 region centers are edited independently of Birdsong. |
+| **Dolphin Calls** | Dolphin recordings from NOAA and other verified archives at 19 locations. | No key. Uses the catalog’s verified sites. |
+| **Frog Calls** | Xeno-canto frog and toad recordings within 100 km of its 19 default region centers. | The same [Xeno-canto API key](#xeno-canto-for-birdsong-and-frog-calls) as Birdsong. Locally added recordings can play without a key. |
 | **Open-Meteo Storm Outlook** | Forecast conditions used to generate a storm background. | No key. Uses the 19 Storm Outlook locations. This is forecast convection, not observed lightning. |
 | **Open-Meteo surf & tides** | Modeled ocean swells and tide turns. | No key. Uses the 19 Ocean Swells locations. Supplies both the Ocean Swells background and events for Tidal Tone. |
-| **Whale Song** | NOAA whale songs and calls from several species at 19 locations. | No key. Select included sites in Sound Locations. |
+| **Whale Song** | NOAA whale songs and calls from several species at 19 locations. | No key. Uses the catalog’s verified sites. |
 | **Feline Calls** | Bundled lion, tiger, cougar, and leopard calls at fixed sites. | No key or download; no editable location catalog. |
 | **Canine Calls** | Bundled dingo, fox, coyote, and wolf calls at fixed sites. | No key or download; no editable location catalog. |
 | **Elephants** | Bundled elephant calls and rumbles at fixed sites. | No key or download; disabled by default. |
 | **Primates** | Bundled bonnet macaque, capuchin, and howler monkey calls at fixed sites. | No key or download; no editable location catalog. |
+| **Waterfall** | 27 bundled recordings of waterfalls, streams, and rivers. Available Wikipedia images appear with the recording. | No key or recording download. |
 
 NOAA marine recordings come from the [NCEI passive acoustic archive](https://www.ncei.noaa.gov/products/passive-acoustic-data). Gaiascapes caches selected recordings locally and retains their source attribution. A first use can require a download; subsequent uses can reuse the cache.
 
@@ -140,9 +152,8 @@ Set the dialect, voice variant, and speech volume in
 | Source tile | What it supplies | Credentials |
 | --- | --- | --- |
 | **EUMETSAT MTG Lightning Imager** | Observed lightning flashes covering Europe and Africa, used by Thunder. | [EUMETSAT Consumer Key and Consumer Secret](#eumetsat-mtg-lightning-imager). |
-| **KMA lightning · South Korea** | Observed lightning from the Korea Meteorological Administration, used by Thunder. | [KMA API key and access to the lightning observations API](#kma-lightning-for-south-korea). |
 | **NOAA GOES GLM lightning** | Observed total-lightning flashes from GOES-East and GOES-West, used by Thunder. | No API key. |
-| **USGS earthquakes** | Earthquake observations, used by Earthquake and Seismic Tone. | No API key. |
+| **USGS earthquakes** | Earthquake observations, used by Eruptions & Quakes and Seismic Tone. | No API key. |
 
 ### Obtaining credentials
 
@@ -170,7 +181,9 @@ Wikimedia Commons Birdsong and added bird or frog recordings are available witho
 
 EUMETSAT illustrates key retrieval in its [Data Access Client training guide](https://classroom.eumetsat.int/pluginfile.php/58968/mod_resource/content/1/Data%20Access%20Services%20-%20EUMDAC%20Course%20Session2.pdf). If the Data Store denies access after authentication, check **My Data Licenses** for access to MTG LI Level 2 Lightning Flashes (`EO:EUM:DAT:0691`). See the [EUMETSAT Data Store FAQ](https://user.eumetsat.int/resources/user-guides/frequently-asked-questions-for-data-store).
 
-#### KMA lightning for South Korea
+#### KMA lightning for South Korea through the API
+
+KMA setup uses the host’s settings API.
 
 The KMA API Hub pages are in Korean. To read them in English on a computer,
 right-click the page in Chrome and choose **Translate to English**, or use the
@@ -178,15 +191,15 @@ right-click the page in Chrome and choose **Translate to English**, or use the
 
 1. Open the [KMA API Hub](https://apihub.kma.go.kr/). Choose **로그인** (Log in), then **회원가입** (Register) if you need an account. After signing in, open **마이페이지** (My Page) and copy your **인증키** (authentication key, called `authKey` in the API). See the [KMA API Hub registration and key guide](https://apihub.kma.go.kr/apiInfo.do).
 2. Open [KMA’s raw lightning observations API](https://apihub.kma.go.kr/apiList.do?apiMov=%EB%82%99%EB%A2%B0+%EC%9B%90%EC%8B%9C%EC%9E%90%EB%A3%8C+%EC%A1%B0%ED%9A%8C&seqApi=5&seqApiSub=264). Find **1.4** (lightning observations from April 2015 onward), which lists `lgt_kma_nx1.php`. Click **API 활용신청** (Apply for API access) beside that entry and complete the application. Check that access to this specific API is active if requests are denied.
-3. In **Settings → Sound Sources**, enable **KMA lightning · South Korea**, paste your authentication key into **KMA API key**, and click **Save settings**.
+3. Configure the host through `PUT /api/settings/audio` with the key in `kma_api_key` and `kma_lightning` included alongside your other enabled sources in `enabled_sources`.
 
 To hear EUMETSAT or KMA lightning, choose **Thunder** in one of the three event slots under **Settings → Sound Choices**, save, and start Continuous playback. Thunder plays when the enabled sources report observations.
 
 ## Sound Choices
 
-Open **Settings → Sound Choices**. The listening button is on the right of the heading. The first row contains **Units**, **Announce Background**, and **Background**. Below it are three independent event tiles: **Event 1**, **Event 2**, and **Event 3**. The location-privacy checkbox is beneath the sound tiles. These controls stack on narrow screens.
+Open **Settings → Sound Choices**. The listening button is on the right of the heading. The first row contains **Background**, **Announce Background**, and **Units**. Below it are three independent event tiles: **Event 1**, **Event 2**, and **Event 3**. The location-privacy checkbox is beneath the sound tiles. These controls stack on narrow screens.
 
-![Sound Choices showing listening controls, Units, announcement voice arrows, Birdsong, and three event voices](docs/images/user-guide/06-sound-choices.png)
+![Sound Choices with Random as the background, announcement and Units controls, and Eruptions & Quakes, Thunder, and Tidal Tone in the event slots](docs/images/user-guide/06-sound-choices.png)
 
 ### Listening from another device
 
@@ -215,13 +228,13 @@ Listening and muting take effect immediately and do not require **Save settings*
 
 ### Selecting a sound
 
-Use the left and right arrows beneath a tile’s artwork to move through choices. Each sound list starts with **None**, followed by the remaining choices in A–Z order. The position indicator shows the selected item’s position and the number of choices. You can also use Left/Right while a sound card has keyboard focus; Home goes to the first choice and End to the last.
+Use the left and right arrows beneath a tile’s artwork to move through choices. The Background and Event lists start with **Off**. Named sounds follow in A–Z order, with **Random** last in the Background list. The position indicator shows the selected item’s position and the number of choices. You can also use Left and Right while a sound card has keyboard focus. Home goes to the first choice and End to the last.
 
-Each role has its own **volume slider**, from **0–100%**, with a default of **100%**. Zero mutes that role. Select **None** to leave the role unassigned. Adjusting one role’s volume does not change the others. Every slider uses the same squared response curve: 10% gives −40 dB, 50% gives −12 dB, and 90% gives about −1.8 dB relative to that sound at 100%. Save updates sounds already playing as well as subsequent cues; Preview uses the displayed level. Synthesized voices receive gain independently of their musical velocity, including an exact zero target for mute. Different instruments and recordings still have different natural loudness.
+Each role has its own **volume slider**, from **0–100%**, with a default of **100%**. Zero mutes that role. Select **Off** to leave the role unassigned. Adjusting one role’s volume does not change the others. Every slider uses the same squared response curve: 10% gives −40 dB, 50% gives −12 dB, and 90% gives about −1.8 dB relative to that sound at 100%. Save updates sounds already playing as well as subsequent cues; Preview uses the displayed level. Synthesized voices receive gain independently of their musical velocity, including an exact zero target for mute. Different instruments and recordings still have different natural loudness.
 
 Recorded birds, frogs, whales, and dolphins are automatically volume-normalized before playback, including previews. Louder recordings are reduced toward a quiet background level (−30 dBFS gated RMS); quiet recordings are never boosted. Peak protection also controls transitions without adding gain. The Background volume slider controls the listening level directly through Web Audio with a squared gain curve: 10% is −40 dB relative to full volume, 50% is −12 dB, and 100% is the full normalized level. Saving applies its new level immediately to the recording already playing, including during transitions. At zero volume, recordings continue advancing silently; saving a higher volume restores sound without waiting for the recording to finish. The browser analyzes each recording on first use, which can briefly delay playback, and remembers its level for the current page session. Original recordings are unchanged. This uses gated RMS loudness estimation, so recordings with very different frequency content may still sound somewhat different in loudness. A browser that cannot analyze a recording shows a playback error instead of playing it at an uncontrolled level.
 
-**Preview** tries the displayed sound at the displayed volume. On another device, enable **Listen on this device** first to hear previews there. Synthesized previews also play through the host renderer. Recorded wildlife previews last approximately eight seconds. Preview is disabled for None. Save source, credential, or region edits before previewing them; moving to another sound and previewing it does not itself save that sound as your normal selection.
+**Preview** tries the displayed sound at the displayed volume. On another device, enable **Listen on this device** first. Synthesized previews also play through the host renderer. A recorded preview plays up to eight seconds. Selecting **Off** disables Preview. Save source, credential, or region edits before previewing them. Use **Save settings** when you want to keep the displayed sound as your normal selection.
 
 ### Units
 
@@ -235,10 +248,10 @@ before clicking **Save settings**.
 | Control | What it does |
 | --- | --- |
 | **Dialect** | **Use system setting** follows the language resolved for the interface and uses bundled localized names when available. Choose a specific dialect to set the pronunciation yourself. A dialect override speaks animal names and places as written in the recording catalog. |
-| **Voice selector** | Use the left and right arrows to cycle through **None**, **System**, **Male**, and **Female**. **None** turns off announcements. **System** lets Gaiascapes choose from the available voices for the selected dialect. Dialects with a matching installed Apple voice are marked **macOS say** and highlighted in light green. |
+| **Voice selector** | Use the left and right arrows to cycle through **Off**, **System**, **Male**, and **Female**. **Off** turns off announcements. **System** lets Gaiascapes choose from the available voices for the selected dialect. Dialects with a matching installed Apple voice are marked **macOS say** and highlighted in light green. |
 | **Announcement volume** | Adjusts speech independently of the background sound. Set it to **0%** to silence speech. |
 
-On new installations, the voice selector shows **None**, Dialect is **Use system
+On new installations, the voice selector shows **Off**, Dialect is **Use system
 setting**, and announcement volume is **100%**.
 
 During playback, the outgoing background stops, the announcement plays, and the
@@ -249,9 +262,10 @@ the location when available and skips the tile title.
 
 | Background | What you hear |
 | --- | --- |
-| **Animal recordings** | The species and named recording location. Coordinate-only locations are skipped. |
+| **Animal recordings** | The species and named recording location. Whale Song announcements speak the region and omit the hydrophone code. Coordinate-only locations are skipped. |
 | **Ocean Swells** | The location, swell height, period, compass direction, and sea surface temperature when available. If only overall wave height is available, the announcement calls it wave height. |
 | **Storm Outlook** | The forecast location, atmospheric instability (CAPE), and forecast wind gusts. |
+| **Waterfall** | The named recording location. |
 
 Swell height and wind speed follow **Units**. Forecast announcements omit missing
 measurements. On a remote device, choose **Listen on this device** to hear
@@ -264,20 +278,22 @@ playback continues.
 
 | Choice | Sound and dependency |
 | --- | --- |
-| **None** | No continuous background. Event voices can still play. |
+| **Off** | No continuous background. Event voices can still play. |
 | **Bears** | Plays bundled bear recordings; enable Bears in Sound Sources. |
 | **Birdsong** | Plays recordings from the provider chosen in the Birdsong source tile. |
 | **Canine Calls** | Plays bundled canine recordings; enable Canine Calls in Sound Sources. |
 | **Dolphin Calls** | Plays curated dolphin recordings from the included sites. |
 | **Elephants** | Plays bundled elephant calls and rumbles; enable Elephants. |
 | **Feline Calls** | Plays bundled feline recordings; enable Feline Calls. |
-| **Frog Calls** | Plays Xeno-canto frog recordings from the configured regions. |
+| **Frog Calls** | Plays Xeno-canto frog recordings from the catalog regions or recordings you have added. |
 | **Ocean Swells** | Generates a background from modeled swell conditions; requires Open-Meteo surf & tides. |
 | **Primates** | Plays bundled primate recordings; enable Primates. |
 | **Storm Outlook** | Generates a background from forecast storm conditions; requires Open-Meteo Storm Outlook. |
+| **Waterfall** | Plays bundled waterfall, stream, and river recordings. Enable Waterfall in Sound Sources. |
 | **Whale Song** | Plays curated whale songs and calls from the included sites. |
+| **Random** | Rotates among enabled backgrounds with recordings or current forecast data available. Forecast sounds also require the host renderer. |
 
-Animal recordings play through the browser or desktop web view. Ocean Swells, Storm Outlook, and the event voices use the configured SuperCollider renderer. A working recording preview therefore does not by itself confirm that synthesized sounds are available.
+Recorded backgrounds play through the browser or desktop webview. Ocean Swells, Storm Outlook, and the event voices use the configured SuperCollider renderer.
 
 ### Event 1, Event 2, and Event 3
 
@@ -285,11 +301,13 @@ Each slot offers the same choices. Slot numbers do not restrict which source it 
 
 | Choice | Trigger |
 | --- | --- |
-| **None** | Leaves this event slot silent. |
-| **Earthquake** | USGS earthquake observations, rendered as a low-frequency earthquake sound. |
+| **Off** | Leaves this event slot silent. |
+| **Eruptions & Quakes** | USGS earthquake observations trigger either a low-frequency earthquake rumble or an eight-second synthesized eruption. The choice stays the same when an event is replayed. |
 | **Seismic Tone** | USGS earthquake observations, rendered as a tonal voice. |
 | **Thunder** | Observed lightning from enabled NOAA GOES GLM, EUMETSAT MTG, or KMA sources. |
 | **Tidal Tone** | A 2.4-second centered chime at modeled tide turns from Open-Meteo surf & tides. It uses the same sound as Preview. The Event slot volume controls its level. |
+
+Previewing **Eruptions & Quakes** plays the eruption followed by a simulated magnitude 5.0 earthquake.
 
 Selecting the same sound in multiple event slots creates multiple voices for matching events, each with its own volume. It does not select different geographic regions for those slots.
 
@@ -303,13 +321,13 @@ The setting is shared: changing it under one Thunder slot updates the other visi
 
 ## Sound Locations
 
-Open **Settings → Sound Locations**. The catalog tabs are alphabetized: Birdsong, Dolphin Calls, Frog Calls, Ocean Swells, Storm Outlook, and Whale Song. Selecting a tab edits that sound’s locations; it does not change the Background choice.
+Open **Settings → Sound Locations**. The tabs are **Birdsong**, **Ocean Swells**, and **Storm Outlook**. Select a tab to open its location editor.
 
 ### Editable location catalogs
 
 ![Pacific-centered Ocean Swells location editor with numbered markers, names, coordinates, and Sound location order below the map](docs/images/user-guide/07-ocean-locations.png)
 
-Ocean Swells, Storm Outlook, Frog Calls, and Birdsong using Xeno-canto each have **19 locations**. These catalogs are independent.
+Ocean Swells, Storm Outlook, and Birdsong using Xeno-canto each have **19 editable locations**. These catalogs are independent.
 
 1. Choose the sound’s tab.
 2. Select a numbered map marker or the numbered button beside a location in the list. The list is alphabetized by location name; the number links the row to its map marker.
@@ -317,11 +335,9 @@ Ocean Swells, Storm Outlook, Frog Calls, and Birdsong using Xeno-canto each have
 4. Edit **Name** to give it a meaningful label. Moving a point on the map initially labels it with its new coordinates. Names can be up to 80 characters.
 5. Click **Save settings** to apply the edited catalog.
 
-Latitude ranges from **−90 to 90**; longitude ranges from **−180 to 180**. Negative values mean south and west. Keep 19 distinct locations. Ocean Swells points should be at appropriate marine locations; a point on land may not produce usable marine forecasts.
+Latitude ranges from **−90 to 90** and longitude from **−180 to 180**. Negative values mean south and west. Keep 19 distinct locations. Place Ocean Swells points offshore to get usable marine forecasts.
 
-![Frog Calls region editor](docs/images/user-guide/08-frog-locations.png)
-
-For **Frog Calls** and **Xeno-canto Birdsong**, each point is a search center with a **100 km radius**. A named region is not a guarantee that suitable recordings exist there. The displayed playback location comes from the actual recording metadata, so it can differ from the center you entered. Frog searches accept short and ungraded recordings with supported CC BY or CC BY-SA licenses; availability still depends on geographic coverage and usable metadata.
+For **Xeno-canto Birdsong**, each point is a search center with a **100 km radius**. The displayed playback location comes from the recording metadata and can differ from the search center. **Frog Calls** uses the same radius around its own 19 default regions. Frog searches accept short and ungraded recordings with supported CC BY or CC BY-SA licenses. Availability depends on geographic coverage and usable metadata.
 
 ### Birdsong using Wikimedia Commons
 
@@ -329,26 +345,42 @@ For **Frog Calls** and **Xeno-canto Birdsong**, each point is a search center wi
 
 Commons uses **68 recordings across 19 curated locations**, with multiple recordings at 17 locations and a single verified recording at two. Each return to a location advances to its next recording. Names and coordinates are read-only, and Restore defaults is disabled for this view. To use editable Birdsong regions, choose **Xeno-canto** in the Birdsong source tile and provide the shared key. Gaiascapes retains the separate Xeno-canto location catalog when you switch providers.
 
-### Whale Song and Dolphin Calls
+### Fixed recording catalogs
 
-![Whale Song’s current recording-site selection](docs/images/user-guide/09-whale-locations.png)
-
-These tabs list verified archive sites, not movable search centers. Use **Include in playback** to include or exclude a site from the rotation. Keep at least one site selected. The count shows how many sites are included. The numbered button or map marker identifies the site; the checkbox controls whether it plays. Names and coordinates are read-only.
+Frog Calls, Whale Song, Dolphin Calls, the mammal collections, and Waterfall use the sites in their recording catalogs. Use **Sound location order** to change the visiting order.
 
 | Catalog | Available sites and regions |
 | --- | --- |
 | **Whale Song** | **19 sites**, with 29 natural-speed recordings of at least 11 seconds across California, the Hawaiian Islands, the Olympic Coast, Gray’s Reef, Papahānaumokuākea, and Stellwagen Bank. |
 | **Dolphin Calls** | **19 sites**, with 32 recordings of at least five seconds from 11 NOAA sites and archives in Australia, Italy, Spain, Portugal, Brazil, Mexico, China, and the MBARI MARS observatory. |
 
-![Dolphin Calls’ selectable hydrophone sites](docs/images/user-guide/10-dolphin-locations.png)
-
-Map points identify documented recording locations or approximate study regions, not exact animal positions. Site codes such as HI01 distinguish NOAA recording stations. Each site lists its recording count; single-recording sites repeat on each pass. Playback visits included sites and rotates through available clips at a site. These recordings are archived examples; they are not live hydrophone streams or worldwide searches.
+Map points show documented recording locations or approximate study regions. NOAA site codes such as HI01 identify the recording stations. Playback rotates through the available archive clips at each site. A site with one clip repeats it on each pass.
 
 ### Restore defaults
 
-**Restore defaults** resets the active catalog in the editor. For editable catalogs, it restores the default 19 points. For Whale Song and Dolphin Calls, it includes every available site again. Click **Save settings** to persist the reset. It does not reset every sound’s catalog at once.
+**Restore defaults** restores the default 19 points for the active editable catalog. Click **Save settings** to apply the reset.
 
 ## Display
+
+### Theme
+
+Open **Settings → Display** and choose **Earth** (light brown), **Wind** (light yellow), **Fire** (light red), or **Water** (light blue). The palette applies to the main view and dialogs immediately, and a **Theme applied.** notification confirms the change.
+
+![Display settings with Water and Paint selected, followed by Language and Map](docs/images/user-guide/13-display.png)
+
+Theme previews immediately. Click **Save settings** to store it in this installation’s `data/config.json`; it is restored when the desktop app restarts or a browser reconnects.
+
+### Background Animation
+
+Below Theme, choose **Bursts** for colors that expand and fade, **Paint** to layer colors around the map’s perimeter, or **Murmuration** for a translucent cloud of particles flowing around the map. Murmuration pauses while the tab is hidden and becomes still when reduced motion is preferred. Its **Color Palette** offers Natural, Aurora, Wildflower, Pastel, and Random. Paint layers colors over 19 background location visits, then clears them as the next round begins.
+
+Under **Paint**, **Color Palette** offers Natural, Aurora, Wildflower, Pastel, and Random. **Paint Shape** offers Bloom (soft circles), Watercolor (irregular washes), Ribbon (curved strokes), Spiral (coiled strokes), and Random. Each new layer makes its own choice for either selector set to Random. Existing layers retain their previous random choice. Changing to a named palette or shape updates existing paint immediately.
+
+The animation section has four columns for **Animations**, **Bursts**, **Paint**, and **Murmuration**. **Animations** selects **Background** (the default), **Events**, or **Background & Events** for the visible color effects in Paint and Murmuration. Burst shows both event and background effects. Audio and map markers continue unchanged. Hidden paint still advances through the 19-location round.
+
+During background recording playback, louder passages strengthen the background bursts, brighten every visible paint stroke together, and brighten the murmuration. The effects follow the recording volume and crossfades, ease back during quiet passages, and stay at their usual intensity when reduced motion is enabled.
+
+The animation, palette, shape, and Animations choices preview immediately. Click **Save settings** to store them with the installation and restore them after restart. Switching modes clears the accumulated paint; reloading starts a fresh canvas.
 
 ### Language
 
@@ -370,29 +402,9 @@ Indonesian has a matching voice on macOS and in eSpeak NG. With **Use system
 setting**, Javanese and Sundanese use localized names where available and the
 Indonesian voice. The announcement settings report that voice fallback.
 
-### Theme
-
-Open **Settings → Display** and choose **Earth** (light brown), **Wind** (light yellow), **Fire** (light red), or **Water** (light blue). The palette applies to the main view and dialogs immediately, and a **Theme applied.** notification confirms the change.
-
-![Display settings with the Water theme and Paint background animation selected](docs/images/user-guide/13-display.png)
-
-Theme previews immediately. Click **Save settings** to store it in this installation’s `data/config.json`; it is restored when the desktop app restarts or a browser reconnects.
-
-### Background Animation
-
-Below Theme, choose **Burst** for colors that expand and fade with each background sound, **Paint** to retain full-size colors around the map's perimeter, or **Murmuration** for a translucent cloud of tiny flying particles flowing around the map's outline. The cloud stretches and folds continuously, pauses while the tab is hidden, and becomes still when reduced motion is preferred. Its own **Color Palette** blends gradually through Natural, Aurora, Wildflower, or Pastel colors; Random cycles through hues. Paint layers colors over 19 background location visits, then clears them as the next round begins. Event bursts and map animations keep their usual timing.
-
-**Color Palette** offers **Natural** (the existing sound colors), **Aurora**, **Wildflower**, and **Pastel**. The additional palettes provide a different shade for each of the 19 location visits. Both selectors sit beneath **Paint** and apply only to Paint animation. **Paint Shape** offers **Bloom** (soft circles), **Watercolor** (irregular washes), **Ribbon** (curved strokes), and **Spiral** (coiled strokes). **Random** is available in both selectors. Each new paint layer independently chooses a palette or shape for each selector set to **Random**. Existing layers keep their resolved random choices. Changing palette or shape updates existing paint immediately without restarting the round.
-
-The animation section has four columns for **Animations**, **Bursts**, **Paint**, and **Murmuration**. **Animations** selects **Background** (the default), **Events**, or **Background & Events** for the visible color effects in Paint and Murmuration. Burst shows both event and background effects. Audio and map markers continue unchanged. Hidden paint still advances through the 19-location round.
-
-During background recording playback, louder passages strengthen the background bursts, brighten every visible paint stroke together, and brighten the murmuration. The effects follow the recording volume and crossfades, ease back during quiet passages, and stay at their usual intensity when reduced motion is enabled.
-
-The animation, palette, shape, and Animations choices preview immediately. Click **Save settings** to store them with the installation and restore them after restart. Switching modes clears the accumulated paint; reloading starts a fresh canvas.
-
 ### Map
 
-Below Background Animation, **Projection Model** changes both the main map and the location editor:
+Below Language, **Projection Model** changes both the main map and the location editor.
 
 | Projection | Appearance |
 | --- | --- |
@@ -430,15 +442,15 @@ On narrow screens, the playback controls and gear remain stacked and centered be
 
 ![The same narrow-screen page scrolled down to its stacked sound tiles](docs/images/user-guide/22-mobile-status.png)
 
-In Settings, the section buttons move above the content. The listening button is in the Sound Choices heading. Units, Announce Background, Background, and the event tiles stack below it. Scroll inside the settings content to reach the lower controls. The **×** remains in the dialog header and **Save settings** in its footer.
+In Settings, the section buttons move above the content. The listening button is in the Sound Choices heading. Background, Announce Background, Units, and the event tiles stack below it. Scroll inside the settings content to reach the lower controls. The **×** remains in the dialog header and **Save settings** in its footer.
 
 ![Mobile Sound Choices with the listening button in its heading and Units below](docs/images/user-guide/17-mobile-listening.png)
 
-To add Gaiascapes to an iPhone Home Screen:
+You can add Gaiascapes to an iPhone Home Screen.
 
 1. Open the running host’s LAN URL in **Safari**.
-2. Open Safari’s **Share** menu and choose **Add to Home Screen**. If it is missing, use **Edit Actions** to add it.
-3. Keep **Open as Web App** enabled if Safari offers that option, then tap **Add**. See [Apple’s Home Screen web-app instructions](https://support.apple.com/en-gb/guide/iphone/iphea86e5236/ios).
+2. Open Safari’s **Share** menu and choose **Add to Home Screen**. If Share is inside the Page Menu, open that menu first. If Add to Home Screen is missing, use **Edit Actions** to add it.
+3. Enable **Open as Web App** if Safari offers that option, then tap **Add**. See [Apple’s Home Screen web-app instructions](https://support.apple.com/en-az/guide/iphone/iphea86e5236/26/ios/26).
 4. Open the new Gaiascapes icon and use **Settings → Sound Choices → Listen on this device** to enable audio.
 
 Gaiascapes supplies its app artwork for the Home Screen icon. If an existing shortcut still shows a letter, remove that shortcut and add it again from the refreshed site after updating the host. The Home Screen app still connects to the running host; it is not an offline installation. Keeping the phone on the LAN is required, and backgrounding or locking the phone may interrupt audio.
@@ -456,8 +468,8 @@ Complete setup before showing the screen to the players.
 1. In **Settings → Sound Sources**, enable the animal recording source you want
    to use.
 2. In **Sound Choices**, select that animal source as **Background**. Set
-   **Announce Background** to **None** so spoken names stay hidden. Set
-   **Event 1**, **Event 2**, and **Event 3** to **None** to avoid unrelated sounds
+   **Announce Background** to **Off** so spoken names stay hidden. Set
+   **Event 1**, **Event 2**, and **Event 3** to **Off** to avoid unrelated sounds
    during the quiz. Set a comfortable Background volume and save settings.
    If needed, select **Listen on this device** for the browser presenting the quiz.
 3. In **Sound Locations**, set **Sound location order** to **Random**, then save.
@@ -504,9 +516,7 @@ updates remain hidden until the player selects Reveal.
 
 In **Settings → Sound Locations**, choose **Sequential** (the default) or **Random** in **Sound location order**, below the map and location list, then save settings. Projection Model is in **Display → Map**. Random visits each background location once
 per shuffled round, then reshuffles; recordings continue to the next clip at each
-site on subsequent rounds. It applies to birds, frogs, whales, dolphins, the mammal collections, ocean
-swell, and storm outlook. Actual recording coordinates remain unchanged.
-Realtime earthquake, thunder/lightning, and tidal events are not randomized.
+site on subsequent rounds. It applies to birds, frogs, whales, dolphins, the mammal collections, Waterfall, Ocean Swells, and Storm Outlook. The separate **Random** choice under **Sound Choices → Background** chooses among available background sources.
 Changes take effect on the next background visit without interrupting a recording.
 
 The animal image tile has its own top-center **Reveal / Hide** selector, initially
@@ -524,10 +534,10 @@ Next requires an enabled animal recording background.
 | --- | --- |
 | **Remote page will not open** | Verify the host is running, use its LAN IP with port 8769, and check firewall and Wi-Fi client isolation. |
 | **Listening stops after locking the phone or switching apps** | Return to Gaiascapes and follow the message beside Listen to reconnect. Browser audio can be suspended in the background. |
-| **No background selected** | Background is set to None. |
+| **No background selected** | Background is set to Off. |
 | **Awaiting background** | No matching background cue is available yet. This alone does not identify a provider failure. Check that playback is running and the source is enabled. |
 | **Looking for … recordings…** | A recording lookup or download is underway. First-use requests can take longer than cached playback. |
-| **No suitable recordings … within 100 km …** | The lookup completed without a recording that meets the region and compatibility requirements. Continuous playback advances to the next region on a later cycle. Adjust a search center if needed; the app does not substitute another animal group or a recording outside the region. |
+| **No suitable recordings … within 100 km …** | The lookup found no compatible recording in the region. Continuous playback advances to the next region on a later cycle. For Xeno-canto Birdsong you can adjust the search center in Sound Locations. |
 | **Rejected key, denied access, or rate limit** | Check the credential instructions above. Respect a displayed retry delay. Replacing the shared Xeno-canto key affects both Birdsong and Frog Calls. |
 | **Preview reports a provider error** | Source selection, credentials, geography, or download availability prevented a preview. The error should explain the reason. |
 | **Recording is ready, but silent** | Check the Background volume, media volume, and browser/site audio permissions. On a remote device, tap Listen on this device to permit playback. Gaiascapes requests a media playback session on supported browsers so iPhone Silent Mode does not mute explicit listening. With an older browser or app version, try turning Silent Mode off, then reconnect. |
@@ -545,8 +555,7 @@ clear **Show this host’s approximate location on the map** and save to stop
 these lookups and hide the host marker. Environmental events, audio, and LAN
 access continue to work. The marker shows the location of the computer running
 Gaiascapes. When enabled, the IP lookup sets location 1 for Xeno-canto Birdsong
-and Storm Outlook at startup. Frog Calls uses its verified defaults or your
-edited regions. The setting applies to the installation. Other open browsers
+and Storm Outlook at startup. Frog Calls uses its own region catalog. The setting applies to the installation. Other open browsers
 may need a refresh to remove a previously displayed marker. See [Privacy](Privacy.md)
 for details.
 

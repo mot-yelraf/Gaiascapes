@@ -410,7 +410,6 @@ class Profiler:
               pane: e.closest('.settings-pane').dataset.pane, checked: e.checked,
               min: e.min, max: e.max, values: e.options ? Array.from(e.options, o => o.value) : []};
           });
-          result._locations = JSON.parse(document.getElementById('forecastLocationData').textContent).current;
           return result;
         }''')
 

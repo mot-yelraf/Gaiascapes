@@ -56,16 +56,19 @@ function updateRecordingCountdown() {
     const visible = audio?.fullRecording && !audio.ended
       && audio.recordingMediaUrl === countdown.dataset.mediaUrl
       && Number.isFinite(audio.duration) && audio.duration > 0;
-    countdown.hidden = !visible;
+    if (countdown.hidden !== !visible) countdown.hidden = !visible;
     if (!visible) {
-      countdown.textContent = "";
+      if (countdown.textContent) countdown.textContent = "";
       return;
     }
     const remaining = Math.max(0, Math.ceil(audio.duration - audio.currentTime));
     const time = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`;
-    countdown.textContent = `−${time}`;
-    countdown.setAttribute("aria-label", uiText("{time} remaining", {time: time}));
-    countdown.title = uiText("{time} remaining", {time: time});
+    const text = `−${time}`;
+    if (countdown.textContent === text) return;
+    const label = uiText("{time} remaining", {time: time});
+    countdown.textContent = text;
+    countdown.setAttribute("aria-label", label);
+    countdown.title = label;
   });
 }
 
@@ -525,9 +528,15 @@ function setMapMarkerLocation(marker, location, label) {
   marker.dataset.mapMarkerLabel = label;
 }
 
+let backgroundMarkerKey;
+
 function updateMapBackgroundLocation(location, color = EVENT_PALETTES.ocean_swell[3]) {
   const layer = byId("mapBackgroundLayer");
   if (!layer) return;
+  const key = JSON.stringify(location && [location.name, location.latitude, location.longitude,
+    color, mapProjection, mapCenterLongitude]);
+  if (backgroundMarkerKey === key) return;
+  backgroundMarkerKey = key;
   layer.replaceChildren();
   if (!location) return;
   const position = projectCoordinates(location.longitude, location.latitude);
@@ -599,6 +608,8 @@ function renderMapHistory(events) {
 
 function syncRecordingAnimation(element, durationProperty, audio, animationDuration, remove) {
   element.style.animationPlayState = "paused";
+  let lastDuration;
+  let lastPosition;
   const syncPlayback = () => {
     if (element.isConnected === false || !activeRecordingAudio.has(audio) || audio.ended) {
       remove();
@@ -606,12 +617,20 @@ function syncRecordingAnimation(element, durationProperty, audio, animationDurat
     }
     const duration = audio.fullRecording ? audio.duration : Math.min(audio.duration, animationDuration);
     const knownDuration = Number.isFinite(duration) && duration > 0;
-    element.style.visibility = knownDuration ? "" : "hidden";
-    if (knownDuration) {
-      element.style.setProperty(durationProperty, `${duration}s`);
-      element.style.animationDelay = `-${Math.min(audio.currentTime, duration)}s`;
+    const visibleDuration = knownDuration ? duration : null;
+    if (visibleDuration !== lastDuration) {
+      element.style.visibility = knownDuration ? "" : "hidden";
+      if (knownDuration) element.style.setProperty(durationProperty, `${duration}s`);
+      lastDuration = visibleDuration;
     }
-    requestAnimationFrame(syncPlayback);
+    const position = Math.min(audio.currentTime, duration);
+    if (knownDuration && position !== lastPosition) {
+      element.style.animationDelay = `-${position}s`;
+      lastPosition = position;
+    }
+    // A recording pulse spans seconds or minutes. Sampling its audio clock
+    // avoids invalidating the map and filters on every display frame.
+    setTimeout(syncPlayback, knownDuration ? Math.min(150, Math.max(40, duration * 8)) : 150);
   };
   syncPlayback();
 }
@@ -740,8 +759,8 @@ function syncRecoveryToasts(health = {}) {
 
 function updateStatusField(field, text, title = null) {
   document.querySelectorAll(`[data-status-field="${field}"]`).forEach((element) => {
-    element.textContent = text;
-    if (title !== null) element.title = title;
+    if (element.textContent !== text) element.textContent = text;
+    if (title !== null && element.title !== title) element.title = title;
   });
 }
 
@@ -853,7 +872,12 @@ function backgroundCharacteristics(event) {
   return uiText("Awaiting forecast");
 }
 
+let backgroundCharacteristicsKey;
+
 function updateBackgroundCharacteristics(event, fallbackText = null) {
+  const key = JSON.stringify([event?.kind, event?.provider, event?.traits, fallbackText, usesImperialUnits()]);
+  if (backgroundCharacteristicsKey === key) return;
+  backgroundCharacteristicsKey = key;
   const recordingDescription = document.querySelector('[data-status-field="background-sound"]');
   recordingDescription.replaceChildren();
   recordingDescription.hidden = true;
@@ -1078,17 +1102,21 @@ function lightningMeasurements(traits) {
   };
 }
 
+const eventCardRenderKeys = new WeakMap();
+
 function renderLastEventStatus(event, kind = "lightning_flash") {
-  const cards = `.status-card--event[data-event-kind="${kind}"]`;
+  const key = JSON.stringify([kind, event, kind === "lightning_flash" && usesImperialUnits()]);
   const text = eventStatusText(event);
-  document.querySelectorAll(`${cards} [data-status-field="event-type"]`).forEach((element) => {
-    element.textContent = text;
-    element.title = event ? text : "";
-  });
   const locationAndTime = event
     ? `${Number(event.latitude).toFixed(2)}, ${Number(event.longitude).toFixed(2)} @ ${when(event.timestamp)}`
     : uiText("Not yet");
-  document.querySelectorAll(`${cards} [data-status-field="event-detail"]`).forEach((element) => {
+  document.querySelectorAll(`.status-card--event[data-event-kind="${kind}"]`).forEach((card) => {
+    if (eventCardRenderKeys.get(card) === key) return;
+    eventCardRenderKeys.set(card, key);
+    const heading = card.querySelector('[data-status-field="event-type"]');
+    heading.textContent = text;
+    heading.title = event ? text : "";
+    const element = card.querySelector('[data-status-field="event-detail"]');
     element.replaceChildren();
     element.classList.remove("lightning-characteristics", "earthquake-characteristics");
     element.removeAttribute("aria-label");
@@ -1097,7 +1125,6 @@ function renderLastEventStatus(event, kind = "lightning_flash") {
       element.title = !event ? "" : locationAndTime;
       return;
     }
-    const traits = event.traits || {};
     const intensity = lightningIntensity(event);
     const signal = formatLightningSignal(event);
     const pill = document.createElement("span");
@@ -1173,15 +1200,17 @@ function earthquakeSeverity(magnitude) {
 }
 
 function updateLastEarthquakeStatus(event) {
+  const key = JSON.stringify(["earthquake", event]);
   const location = event
     ? (displayPlace(event.traits?.place) || `${Number(event.latitude).toFixed(2)}, ${Number(event.longitude).toFixed(2)}`)
     : "—";
-  const cards = '.status-card--event[data-event-kind="earthquake"]';
-  document.querySelectorAll(`${cards} [data-status-field="event-type"]`).forEach((element) => {
-    element.textContent = location;
-    element.title = event ? location : "";
-  });
-  document.querySelectorAll(`${cards} [data-status-field="event-detail"]`).forEach((element) => {
+  document.querySelectorAll('.status-card--event[data-event-kind="earthquake"]').forEach((card) => {
+    if (eventCardRenderKeys.get(card) === key) return;
+    eventCardRenderKeys.set(card, key);
+    const heading = card.querySelector('[data-status-field="event-type"]');
+    heading.textContent = location;
+    heading.title = event ? location : "";
+    const element = card.querySelector('[data-status-field="event-detail"]');
     element.replaceChildren();
     element.classList.remove("earthquake-characteristics", "lightning-characteristics");
     element.removeAttribute("aria-label");
@@ -1225,11 +1254,13 @@ function updateSoundChoiceCards(slots) {
     card.dataset.sound = sound;
     card.hidden = sound === "none";
     if (slot !== "background") {
+      eventCardRenderKeys.delete(card);
       card.dataset.eventKind = eventKindByVoice[sound] || "";
       lightningCardsChanged ||= card.dataset.eventKind === "lightning_flash";
     }
   }
-  row.hidden = Object.values(slots).every(sound => sound === "none");
+  const hidden = Object.values(slots).every(sound => sound === "none");
+  if (row.hidden !== hidden) row.hidden = hidden;
   if (lightningCardsChanged) renderLastEventStatus(displayedLightningEvent);
 }
 
@@ -1266,6 +1297,7 @@ function cueRole(cue) {
 }
 
 function animateCapturedEvent(event, instrument = "", role = "event", cueDuration = 3.6, volume = 1, audio = null) {
+  const animationVisible = globalThis.backgroundAnimation?.visible?.(role) !== false;
   const recordedBackground = role === "background"
     && RECORDED_BACKGROUNDS.includes(event?.kind) && event.traits?.media_url;
   // Recording visuals start together once playback is ready.
@@ -1273,16 +1305,22 @@ function animateCapturedEvent(event, instrument = "", role = "event", cueDuratio
   const animationDuration = role === "background"
     ? Math.max(3.6, Number(cueDuration) || 3.6)
     : 3.6;
+  // The map pulse follows the recording. Burst only needs a short outer wave.
+  const burst = document.documentElement.dataset.backgroundAnimation === "burst";
+  const waveDuration = burst ? Math.min(3.6, animationDuration) : animationDuration;
   if (audio || !RECORDED_BACKGROUNDS.includes(event?.kind) || !event.traits?.media_url) {
     animateMapEvent(event, instrument, role, animationDuration, audio);
   }
+  // The background animation filter controls color waves around the map.
+  if (role === "event" && !animationVisible) return;
   const layer = byId("eventPulseLayer");
   if (!layer) return;
   const longitude = Number(event?.longitude ?? 0);
   const latitude = Number(event?.latitude ?? 0);
   const magnitude = Number(event?.traits?.magnitude ?? 2);
   const visualVolume = Math.max(0, Math.min(1, Number(volume) || 0));
-  const baseScale = Math.max(6, Math.min(13, 6 + magnitude));
+  const baseScale = burst ? Math.max(3, Math.min(5, 3 + magnitude / 3))
+    : Math.max(6, Math.min(13, 6 + magnitude));
   const wave = document.createElement("span");
   const colors = eventColors(event, instrument);
   const safeKind = colors.kind.replace(/[^a-z0-9_-]/g, "-");
@@ -1295,10 +1333,10 @@ function animateCapturedEvent(event, instrument = "", role = "event", cueDuratio
   wave.style.setProperty("--wave-scale", String(Math.max(1.5, baseScale * visualVolume)));
   wave.style.setProperty("--wave-color", colors.primary);
   wave.style.setProperty("--wave-inner", colors.inner);
-  wave.style.setProperty("--wave-duration", `${animationDuration}s`);
+  wave.style.setProperty("--wave-duration", `${waveDuration}s`);
   layer.append(wave);
   if (role === "background" && globalThis.backgroundAnimation?.retain(wave, event)) return;
-  if (byId("settingsDialog")?.open && globalThis.backgroundAnimation?.visible?.(role) !== false) {
+  if (byId("settingsDialog")?.open && animationVisible) {
     document.body.classList.add("preview-pulse-visible");
   }
   const removeWave = () => {
@@ -1307,11 +1345,11 @@ function animateCapturedEvent(event, instrument = "", role = "event", cueDuratio
       document.body.classList.remove("preview-pulse-visible");
     }
   };
-  if (audio) {
+  if (audio && !burst) {
     syncRecordingAnimation(wave, "--wave-duration", audio, animationDuration, removeWave);
   } else {
     wave.addEventListener("animationend", removeWave, {once: true});
-    setTimeout(removeWave, (animationDuration * 1000) + 400);
+    setTimeout(removeWave, (waveDuration * 1000) + 400);
   }
 }
 
@@ -1353,7 +1391,9 @@ async function updateStatus() {
       stopRecordingPlayback();
     }
     const active = continuous && status.live.running;
-    byId("cueCount").textContent = uiText("{count} cues", {count: status.live.played_count});
+    const cueCount = byId("cueCount");
+    const cueText = uiText("{count} cues", {count: status.live.played_count});
+    if (cueCount.textContent !== cueText) cueCount.textContent = cueText;
     globalThis.gaiascapesControls?.setPlaying(active, status.live.previous_recording_available,
       status.live.background_instrument === "random", status.live.recent_recordings);
     if (historyChanged) await updateEvents();
@@ -1390,8 +1430,11 @@ async function updateEmittedCues() {
       // Webviews may deliver a backlog after being hidden. Old event pulses
       // should not appear together as if they were happening now.
       if (cue.emitted_at && now - cue.emitted_at > Math.max(3.6, Number(cue.duration) || 0)) return;
+      const role = cueRole(cue);
+      // Keep explicit previews visible while live events update their tiles.
+      if (role === "event" && settingsDialog?.open && cue.event?.provider !== "preview") return;
       animateCapturedEvent(
-        cue.event, cue.instrument, cueRole(cue), cue.duration, cue.volume ?? 1
+        cue.event, cue.instrument, role, cue.duration, cue.volume ?? 1
       );
     });
     if (locationCue && !forecast) updateBackgroundStatus(locationCue.event);
@@ -1469,6 +1512,7 @@ function instrumentLabel(instrument) {
   if (MAMMAL_BACKGROUNDS[instrument]) return uiText(MAMMAL_BACKGROUNDS[instrument]);
   if (instrument === "tidal_bell") return uiText("Tidal Tone");
   if (instrument === "seismic_bells") return uiText("Seismic Tone");
+  if (instrument === "earthquake") return uiText("Eruptions & Quakes");
   if (instrument === "lightning_glass") return uiText("Lightning R2D2");
   if (instrument === "natural_thunder") return uiText("Thunder");
   if (instrument === "test_tone") return uiText("440 Hz Test Tone");
@@ -1750,6 +1794,9 @@ function initializeSettings() {
   if (!settingsDialog || !settingsForm) return;
   const tabs = Array.from(settingsDialog.querySelectorAll("[data-settings-pane]"));
   const panes = Array.from(settingsDialog.querySelectorAll("[data-pane]"));
+  let activePane = "sources";
+  let locationEditorDirty = true;
+  let locationEditorFrame = null;
   const recordingCountFields = settingsDialog.querySelectorAll("[data-source-recording-count]");
   const announcementVoice = byId("announcementVoice");
   const announcementVariant = byId("announcementVariant");
@@ -1828,22 +1875,17 @@ function initializeSettings() {
   const cloneCatalog = (catalog) => (catalog || []).map((location) => ({...location}));
   const forecastLocationCatalogs = {
     birdsong: cloneCatalog(parsedLocationData.current.birdsong),
-    frog_calls: cloneCatalog(parsedLocationData.current.frog_calls),
-    whale_song: cloneCatalog(parsedLocationData.current.whale_song),
-    dolphin_calls: cloneCatalog(parsedLocationData.current.dolphin_calls),
     ocean_swell: cloneCatalog(parsedLocationData.current.ocean_swell),
     storm_outlook: cloneCatalog(parsedLocationData.current.storm_outlook),
   };
   const defaultForecastLocationCatalogs = {
     birdsong: cloneCatalog(parsedLocationData.defaults.birdsong),
-    frog_calls: cloneCatalog(parsedLocationData.defaults.frog_calls),
-    whale_song: cloneCatalog(parsedLocationData.defaults.whale_song),
-    dolphin_calls: cloneCatalog(parsedLocationData.defaults.dolphin_calls),
     ocean_swell: cloneCatalog(parsedLocationData.defaults.ocean_swell),
     storm_outlook: cloneCatalog(parsedLocationData.defaults.storm_outlook),
   };
   let activeForecastCatalog = "ocean_swell";
   let selectedForecastLocation = 0;
+  const locationCollator = new Intl.Collator(undefined, {sensitivity: "base", numeric: true});
 
   window.addEventListener("systemlocationchange", ({detail}) => {
     if (!detail.sound_locations) return;
@@ -1851,15 +1893,11 @@ function initializeSettings() {
       forecastLocationCatalogs[kind] = cloneCatalog(detail.sound_locations[kind]);
       defaultForecastLocationCatalogs[kind] = cloneCatalog(detail.default_sound_locations[kind]);
     }
-    renderForecastLocationEditor();
+    invalidateForecastLocationEditor();
   });
 
   function birdsongLocationsReadOnly() {
     return activeForecastCatalog === "birdsong" && byId("birdsongProvider").value !== "xeno_canto";
-  }
-
-  function marineLocationsReadOnly() {
-    return MARINE_BACKGROUNDS.includes(activeForecastCatalog);
   }
 
   function selectedLocationCatalog() {
@@ -1878,38 +1916,62 @@ function initializeSettings() {
     return `${latitudeText}, ${longitudeText}`;
   }
 
+  function updateForecastMarker(marker, location, index) {
+    const position = projectCoordinates(location.longitude, location.latitude);
+    const [circle, label, title] = marker.children;
+    circle.setAttribute("cx", position.x);
+    circle.setAttribute("cy", position.y);
+    label.setAttribute("x", position.x);
+    label.setAttribute("y", position.y + 4);
+    const name = displayPlace(location.name);
+    marker.setAttribute("aria-label", uiText("Location {number}: {name}", {number: index + 1, name}));
+    title.textContent = `${name} · ${Number(location.latitude).toFixed(2)}, ${Number(location.longitude).toFixed(2)}`;
+  }
+
+  function updateEditedForecastMarker(location, index) {
+    const marker = byId("forecastLocationMarkerLayer")?.children[index];
+    if (marker) updateForecastMarker(marker, location, index);
+  }
+
+  function selectForecastLocation(index) {
+    if (selectedForecastLocation === index) return;
+    for (const [location, selected] of [[selectedForecastLocation, false], [index, true]]) {
+      byId("forecastLocationList")?.querySelector(`[data-location-row="${location}"]`)?.classList.toggle("is-selected", selected);
+      byId("forecastLocationMarkerLayer")?.children[location]?.classList.toggle("is-selected", selected);
+    }
+    selectedForecastLocation = index;
+    updateForecastLocationReadout();
+  }
+
   function renderForecastMarkers() {
     const layer = byId("forecastLocationMarkerLayer");
     if (!layer) return;
-    layer.replaceChildren();
+    const markers = document.createDocumentFragment();
     selectedLocationCatalog().forEach((location, index) => {
-      const position = projectCoordinates(location.longitude, location.latitude);
       const marker = createSvgElement("g", {
         class: `forecast-location-marker${index === selectedForecastLocation ? " is-selected" : ""}`,
         "data-location-marker": index,
         role: "button",
         tabindex: "0",
-        "aria-label": uiText("Location {number}: {name}", {number: index + 1, name: displayPlace(location.name)}),
       });
-      const circle = createSvgElement("circle", {cx: position.x, cy: position.y, r: 13});
-      const label = createSvgElement("text", {x: position.x, y: position.y + 4, "text-anchor": "middle"});
+      const circle = createSvgElement("circle", {r: 13});
+      const label = createSvgElement("text", {"text-anchor": "middle"});
       label.textContent = String(index + 1);
       const title = createSvgElement("title");
-      title.textContent = `${displayPlace(location.name)} · ${Number(location.latitude).toFixed(2)}, ${Number(location.longitude).toFixed(2)}`;
       marker.append(circle, label, title);
+      updateForecastMarker(marker, location, index);
       marker.addEventListener("click", (event) => {
         event.stopPropagation();
-        selectedForecastLocation = index;
-        renderForecastLocationEditor();
+        selectForecastLocation(index);
       });
       marker.addEventListener("keydown", (event) => {
         if (!["Enter", " "].includes(event.key)) return;
         event.preventDefault();
-        selectedForecastLocation = index;
-        renderForecastLocationEditor();
+        selectForecastLocation(index);
       });
-      layer.append(marker);
+      markers.append(marker);
     });
+    layer.replaceChildren(markers);
   }
 
   function coordinateInput(label, value, minimum, maximum, onChange) {
@@ -1931,9 +1993,9 @@ function initializeSettings() {
         return;
       }
       const normalized = Math.max(minimum, Math.min(maximum, parsed));
+      value = normalized;
       input.value = normalized.toFixed(2);
       onChange(normalized);
-      renderForecastMarkers();
     });
     wrapper.append(caption, input);
     return wrapper;
@@ -1942,31 +2004,33 @@ function initializeSettings() {
   function renderForecastLocationList() {
     const list = byId("forecastLocationList");
     if (!list) return;
-    list.replaceChildren();
+    const rows = document.createDocumentFragment();
     const sortedLocations = selectedLocationCatalog()
       .map((location, index) => ({location, index}))
-      .sort((left, right) => left.location.name.localeCompare(
-        right.location.name, undefined, {sensitivity: "base", numeric: true}
-      ));
+      .sort((left, right) => locationCollator.compare(left.location.name, right.location.name));
     sortedLocations.forEach(({location, index}) => {
       const row = document.createElement("div");
       row.className = `forecast-location-row${index === selectedForecastLocation ? " is-selected" : ""}`;
+      row.dataset.locationRow = index;
       const selector = document.createElement("button");
       selector.type = "button";
       selector.className = "forecast-location-number";
       selector.textContent = String(index + 1);
       selector.setAttribute("aria-label", uiText("Select location {number}", {number: index + 1}));
-      selector.addEventListener("click", () => {
-        selectedForecastLocation = index;
-        renderForecastLocationEditor();
-      });
+      selector.addEventListener("click", () => selectForecastLocation(index));
       const fields = document.createElement("div");
       fields.className = "forecast-location-fields";
       const coordinates = document.createElement("div");
       coordinates.className = "forecast-location-coordinates";
       coordinates.append(
-        coordinateInput("Lat", location.latitude, -90, 90, (value) => { location.latitude = value; }),
-        coordinateInput("Lon", location.longitude, -180, 180, (value) => { location.longitude = value; }),
+        coordinateInput("Lat", location.latitude, -90, 90, (value) => {
+          location.latitude = value;
+          updateEditedForecastMarker(location, index);
+        }),
+        coordinateInput("Lon", location.longitude, -180, 180, (value) => {
+          location.longitude = value;
+          updateEditedForecastMarker(location, index);
+        }),
       );
       const nameField = document.createElement("label");
       nameField.className = "forecast-location-name";
@@ -1975,62 +2039,62 @@ function initializeSettings() {
       const name = document.createElement("input");
       name.type = "text";
       name.maxLength = 80;
-      name.value = birdsongLocationsReadOnly() || marineLocationsReadOnly() ? displayPlace(location.name) : location.name;
+      name.value = birdsongLocationsReadOnly() ? displayPlace(location.name) : location.name;
       name.setAttribute("aria-label", uiText("Location {number} name", {number: index + 1}));
-      name.addEventListener("focus", () => {
-        selectedForecastLocation = index;
-        renderForecastMarkers();
-        row.classList.add("is-selected");
-      });
+      name.addEventListener("focus", () => selectForecastLocation(index));
       name.addEventListener("input", () => {
         location.name = name.value;
-        renderForecastMarkers();
+        updateEditedForecastMarker(location, index);
       });
-      name.addEventListener("change", renderForecastLocationEditor);
+      name.addEventListener("change", renderForecastLocationList);
       nameField.append(nameLabel, name);
       fields.append(nameField, coordinates);
-      fields.querySelectorAll("input").forEach((input) => { input.readOnly = birdsongLocationsReadOnly() || marineLocationsReadOnly(); });
-      if (marineLocationsReadOnly()) {
-        const includeLabel = document.createElement("label");
-        includeLabel.className = "marine-location-selection";
-        const include = document.createElement("input");
-        include.type = "checkbox";
-        include.checked = location.selected;
-        include.setAttribute("aria-label", uiText("Include {name}", {name: location.name}));
-        include.addEventListener("change", () => {
-          location.selected = include.checked;
-          renderForecastLocationEditor();
-        });
-        const recordingCount = Number(location.recording_count || 0);
-        const countLabel = uiText(recordingCount === 1 ? "{count} recording" : "{count} recordings", {count: recordingCount});
-        includeLabel.append(include, document.createTextNode(uiText("Include in playback · {count}", {count: countLabel})));
-        fields.prepend(includeLabel);
-      }
+      fields.querySelectorAll("input").forEach((input) => { input.readOnly = birdsongLocationsReadOnly(); });
       row.append(selector, fields);
-      list.append(row);
+      rows.append(row);
     });
+    list.replaceChildren(rows);
   }
 
-  function renderForecastLocationEditor() {
-    const catalog = selectedLocationCatalog();
-    settingsDialog.querySelectorAll("[data-location-catalog]").forEach((button) => {
-      button.classList.toggle("is-active", button.dataset.locationCatalog === activeForecastCatalog);
-    });
-    byId("forecastLocationCount").textContent = marineLocationsReadOnly()
-      ? uiText("{value1} / {value2} sites selected", {value1: catalog.filter((location) => location.selected).length, value2: catalog.length})
-      : uiText("{value1} / 19 locations", {value1: catalog.length});
-    byId("restoreForecastLocations").disabled = birdsongLocationsReadOnly();
-    byId("forecastLocationReadout").textContent = marineLocationsReadOnly()
-      ? uiText("Choose recording sites. Each return to a site plays its next recording. Map points mark documented recording locations or regions.")
-      : birdsongLocationsReadOnly()
+  function updateForecastLocationReadout() {
+    byId("forecastLocationReadout").textContent = birdsongLocationsReadOnly()
       ? uiText("Commons uses curated locations. Select Xeno-canto in Sound Sources to edit regions.")
       : [
         uiText("Location {number} selected. Click the map to move it.", {number: selectedForecastLocation + 1}),
         RECORDED_BACKGROUNDS.includes(activeForecastCatalog)
           ? uiText("{source} searches within 100 km.", {source: forecastCatalogLabel()}) : "",
       ].filter(Boolean).join(" ");
+  }
+
+  function renderForecastLocationEditor() {
+    locationEditorDirty = false;
+    const catalog = selectedLocationCatalog();
+    settingsDialog.querySelectorAll("[data-location-catalog]").forEach((button) => {
+      button.classList.toggle("is-active", button.dataset.locationCatalog === activeForecastCatalog);
+    });
+    byId("forecastLocationCount").textContent = uiText("{value1} / 19 locations", {value1: catalog.length});
+    byId("restoreForecastLocations").disabled = birdsongLocationsReadOnly();
+    updateForecastLocationReadout();
     renderForecastMarkers();
     renderForecastLocationList();
+  }
+
+  function invalidateForecastLocationEditor() {
+    locationEditorDirty = true;
+    if (settingsDialog.open && activePane === "locations") renderForecastLocationEditor();
+  }
+
+  function showForecastLocationEditor() {
+    if (!locationEditorDirty || locationEditorFrame !== null) return;
+    // Let WebKit paint the new selection before building the location controls.
+    locationEditorFrame = requestAnimationFrame(() => {
+      locationEditorFrame = requestAnimationFrame(() => {
+        locationEditorFrame = null;
+        if (settingsDialog.open && activePane === "locations" && locationEditorDirty) {
+          renderForecastLocationEditor();
+        }
+      });
+    });
   }
 
   function updateMapDisplay() {
@@ -2054,7 +2118,7 @@ function initializeSettings() {
     byId("mapCoordinateReadout").textContent = uiText("Click or tap the map to zoom in");
     renderMapProjection();
     renderMapGrid();
-    renderForecastMarkers();
+    invalidateForecastLocationEditor();
   }
   byId("mapProjection").addEventListener("change", updateMapDisplay);
   byId("mapCenterLongitude").addEventListener("change", updateMapDisplay);
@@ -2065,7 +2129,7 @@ function initializeSettings() {
     byId("forecastMapClipPath").setAttribute("d", boundary);
     byId("forecastMapOceanPath").setAttribute("d", boundary);
     forecastLocationMap.addEventListener("click", (event) => {
-      if (birdsongLocationsReadOnly() || marineLocationsReadOnly()) return;
+      if (birdsongLocationsReadOnly()) return;
       const point = forecastLocationMap.createSVGPoint();
       point.x = event.clientX;
       point.y = event.clientY;
@@ -2078,7 +2142,8 @@ function initializeSettings() {
       location.name = movedForecastLocationName(
         location.latitude, location.longitude
       );
-      renderForecastLocationEditor();
+      updateEditedForecastMarker(location, selectedForecastLocation);
+      renderForecastLocationList();
       byId("forecastLocationReadout").textContent = uiText("Moved location {number} to {latitude}, {longitude}.", {
         number: selectedForecastLocation + 1,
         latitude: formatDegrees(location.latitude, 2, "N", "S"),
@@ -2088,6 +2153,10 @@ function initializeSettings() {
   }
   settingsDialog.querySelectorAll("[data-location-catalog]").forEach((button) => {
     button.addEventListener("click", () => {
+      if (activeForecastCatalog === button.dataset.locationCatalog && !locationEditorDirty) {
+        selectForecastLocation(0);
+        return;
+      }
       activeForecastCatalog = button.dataset.locationCatalog;
       selectedForecastLocation = 0;
       renderForecastLocationEditor();
@@ -2103,18 +2172,23 @@ function initializeSettings() {
   });
 
   function activatePane(name, focusTab = false) {
-    tabs.forEach((tab) => {
-      const active = tab.dataset.settingsPane === name;
-      tab.classList.toggle("is-active", active);
-      tab.setAttribute("aria-selected", String(active));
-      if (active && focusTab) tab.focus();
-    });
-    panes.forEach((pane) => {
-      const active = pane.dataset.pane === name;
-      pane.classList.toggle("is-active", active);
-      pane.hidden = !active;
-    });
-    if (name === "locations") renderForecastLocationEditor();
+    const nextTab = tabs.find((tab) => tab.dataset.settingsPane === name);
+    if (name !== activePane) {
+      const previousTab = tabs.find((tab) => tab.dataset.settingsPane === activePane);
+      const previousPane = panes.find((pane) => pane.dataset.pane === activePane);
+      const nextPane = panes.find((pane) => pane.dataset.pane === name);
+      previousTab.classList.remove("is-active");
+      previousTab.setAttribute("aria-selected", "false");
+      previousPane.classList.remove("is-active");
+      previousPane.hidden = true;
+      nextTab.classList.add("is-active");
+      nextTab.setAttribute("aria-selected", "true");
+      nextPane.classList.add("is-active");
+      nextPane.hidden = false;
+      activePane = name;
+    }
+    if (focusTab) nextTab.focus();
+    if (name === "locations") showForecastLocationEditor();
     if (name === "instruments") refreshMacosSayDialects();
   }
 
@@ -2125,7 +2199,8 @@ function initializeSettings() {
       settingsDialog.setAttribute("open", "");
       settingsDialog.setAttribute("aria-modal", "true");
     }
-    document.body.classList.add("modal-open");
+    document.body.classList.add("modal-open", "settings-effects-paused");
+    globalThis.murmuration?.setPaused?.(true);
     activatePane("sources");
     refreshRecordingCounts();
   }
@@ -2133,7 +2208,14 @@ function initializeSettings() {
   function closeSettings() {
     if (typeof settingsDialog.close === "function") settingsDialog.close();
     else settingsDialog.removeAttribute("open");
-    document.body.classList.remove("modal-open");
+    document.body.classList.remove("modal-open", "preview-pulse-visible");
+    // Let the first frame without the dialog paint before resuming the effects.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!settingsDialog.open) {
+        document.body.classList.remove("settings-effects-paused");
+        globalThis.murmuration?.setPaused?.(false);
+      }
+    }));
   }
 
   document.querySelectorAll("[data-open-settings]").forEach((button) => button.addEventListener("click", openSettings));
@@ -2142,6 +2224,7 @@ function initializeSettings() {
     const name = tab.dataset.settingsPane;
     const pane = panes.find((item) => item.dataset.pane === name);
     tab.id = `settings-tab-${name}`;
+    tab.setAttribute("aria-selected", String(name === activePane));
     tab.setAttribute("aria-controls", `settings-pane-${name}`);
     pane.id = `settings-pane-${name}`;
     pane.setAttribute("role", "tabpanel");
@@ -2178,7 +2261,8 @@ function initializeSettings() {
         card.classList.add("sound-choice--text");
       } else {
         const art = document.createElement("img");
-        art.src = `/static/${picker.dataset.artPrefix || "sound"}-${option.hasAttribute("data-legacy") ? "none" : option.value}.svg`;
+        const artwork = option.hasAttribute("data-legacy") ? "none" : option.value;
+        art.src = `/static/${picker.dataset.artPrefix || "sound"}-${artwork}.svg`;
         art.alt = "";
         art.width = 512;
         art.height = 512;
@@ -2270,15 +2354,6 @@ function initializeSettings() {
   };
   mtgLiToggle.addEventListener("change", updateMtgLiCredentials);
   updateMtgLiCredentials();
-  const kmaToggle = byId("sourceKma");
-  const kmaCredentials = byId("kmaCredentials");
-  const kmaApiKey = byId("kmaApiKey");
-  const updateKmaCredentials = () => {
-    kmaCredentials.hidden = !kmaToggle.checked;
-    kmaApiKey.required = kmaToggle.checked && kmaToggle.dataset.credentialsConfigured !== "true";
-  };
-  kmaToggle.addEventListener("change", updateKmaCredentials);
-  updateKmaCredentials();
   ["event1Instrument", "event2Instrument", "event3Instrument"].forEach((selectId) => {
     const select = byId(selectId);
     const control = select.parentElement.querySelector("[data-lightning-sample-control]");
@@ -2290,7 +2365,9 @@ function initializeSettings() {
   });
   settingsDialog.querySelectorAll(".preview-instrument-button").forEach((button) => {
     const instrumentSelect = byId(button.dataset.select);
-    const updatePreviewState = () => { button.disabled = instrumentSelect.value === "none"; };
+    const updatePreviewState = () => {
+      button.disabled = instrumentSelect.value === "none" || button.getAttribute("aria-busy") === "true";
+    };
     instrumentSelect.addEventListener("change", updatePreviewState);
     updatePreviewState();
     button.addEventListener("click", async () => {
@@ -2298,13 +2375,7 @@ function initializeSettings() {
       button.setAttribute("aria-busy", "true");
       try {
         const instrument = byId(button.dataset.select).value;
-        const kind = button.dataset.kind === "background"
-          ? instrument
-          : (instrument === "tidal_bell"
-            ? "tide_turn"
-            : (["lightning_glass", "natural_thunder"].includes(instrument)
-              ? "lightning_flash"
-              : "earthquake"));
+        const kind = button.dataset.kind === "background" ? instrument : eventKindByVoice[instrument];
         if (!deviceMuted && (localRecordingPlayback || deviceListening)
             && (kind === "random" || RECORDED_BACKGROUNDS.includes(kind))) {
           await recordingNormalizer.resume();
@@ -2340,7 +2411,7 @@ function initializeSettings() {
   byId("birdsongProvider").addEventListener("change", () => {
     updateBirdsongCredentials();
     showRecordingCounts();
-    renderForecastLocationEditor();
+    invalidateForecastLocationEditor();
   });
   updateBirdsongCredentials();
   const updateFrogCallsCredentials = () => {
@@ -2379,9 +2450,6 @@ function initializeSettings() {
           map_center_longitude: mapCenterLongitude,
           sound_location_order: byId("soundLocationOrder").value,
           birdsong_locations: forecastLocationCatalogs.birdsong,
-          frog_calls_locations: forecastLocationCatalogs.frog_calls,
-          whale_song_regions: forecastLocationCatalogs.whale_song.filter((location) => location.selected).map((location) => location.id),
-          dolphin_calls_regions: forecastLocationCatalogs.dolphin_calls.filter((location) => location.selected).map((location) => location.id),
           ocean_swell_locations: forecastLocationCatalogs.ocean_swell,
           storm_outlook_locations: forecastLocationCatalogs.storm_outlook,
         }),
@@ -2395,7 +2463,7 @@ function initializeSettings() {
             ...(byId("sourceStorm").checked ? ["open_meteo_storm"] : []),
             ...(byId("sourceGlm").checked ? ["noaa_glm"] : []),
             ...(byId("sourceMtgLi").checked ? ["eumetsat_mtg_li"] : []),
-            ...(kmaToggle.checked ? ["kma_lightning"] : []),
+            ...(settingsForm.hasAttribute("data-kma-enabled") ? ["kma_lightning"] : []),
           ],
           instrument_slots: {
             event_1: byId("event1Instrument").value,
@@ -2410,7 +2478,6 @@ function initializeSettings() {
             background: Number(byId("backgroundVolume").value) / 100,
           },
           lightning_sample_rate: Number(lightningSampleSliders[0].value),
-          kma_api_key: kmaApiKey.value,
           eumetsat_consumer_key: eumetsatConsumerKey.value,
           eumetsat_consumer_secret: eumetsatConsumerSecret.value,
           birdsong_enabled: byId("sourceBirdsong").checked,
@@ -2441,12 +2508,6 @@ function initializeSettings() {
         observedCueSequence = null;
         cuePollController?.abort();
         if (!cuePollInFlight) updateEmittedCues();
-      }
-      if (audioSettings.kma_credentials_configured) {
-        kmaToggle.dataset.credentialsConfigured = "true";
-        kmaApiKey.value = "";
-        kmaApiKey.placeholder = uiText("Saved — enter only to replace");
-        updateKmaCredentials();
       }
       if (audioSettings.eumetsat_credentials_configured) {
         mtgLiToggle.dataset.credentialsConfigured = "true";

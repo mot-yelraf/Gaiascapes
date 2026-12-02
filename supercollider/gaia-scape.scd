@@ -20,6 +20,23 @@ if(audioDevice.notNil and: { audioDevice.size > 0 }, {
 s.waitForBoot({
 ~gaiaLayers = IdentityDictionary.new;
 
+SynthDef(\volcanicEruption, {
+    |out=0, freq=82.4, amp=0.3, duration=8, pan=0|
+    var life = duration.clip(3, 12);
+    var envelope = EnvGen.kr(Env(
+        [0, 1, 0.55, 0], [0.18, life * 0.36, life * 0.64 - 0.18], [-3, -2, -4]
+    ), doneAction: Done.freeSelf);
+    var vent = LFNoise1.kr(5.7).range(0.5, 1);
+    var rumble = LPF.ar(BrownNoise.ar, 162);
+    var pressure = RLPF.ar(PinkNoise.ar, (freq * 2).clip(100, 300) * vent, 0.48);
+    var ash = BPF.ar(WhiteNoise.ar, 1150, 0.8)
+        * LFNoise1.kr(10).range(0.08, 0.38);
+    var signal = HPF.ar((rumble * 0.56) + (pressure * vent * 0.48)
+        + (ash * 0.8), 28);
+    Out.ar(out, Pan2.ar(signal.softclip * envelope * amp * 0.7, pan)
+        * NamedControl.kr(\volumeGain, 1, 0.03));
+}).add;
+
 SynthDef(\earthquake, {
     |out=0, freq=110, amp=0.35, duration=0.8, pan=0, depth=10, strength=0.5|
     var life, releaseTime, rumbleFreq, pWaveDelay, surfaceRate;
@@ -390,6 +407,7 @@ SynthDef(\gaiaAudioTap, { |buffer, inbus|
         var group = ~gaiaVolumeGroups[channel] ? ~gaiaVolumeGroups[\preview];
 
         if(instrument == "seismic_bells", { synthName = \seismicBells });
+        if(instrument == "volcanic_eruption", { synthName = \volcanicEruption });
         if(instrument == "lightning_glass", { synthName = \lightningGlass });
         if(instrument == "natural_thunder", { synthName = \naturalThunder });
         if(instrument == "test_tone", { synthName = \testTone });

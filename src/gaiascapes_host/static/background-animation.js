@@ -12,6 +12,7 @@
   const shapeInput = document.getElementById("backgroundPaintShape");
   const eventsInput = document.getElementById("backgroundEvents");
   const pulseLayer = document.getElementById("eventPulseLayer");
+  const spiralMaskUrl = document.currentScript?.src?.replace(/background-animation\.js.*$/, "paint-spiral.svg");
   const reducedMotion = pulseLayer && window.matchMedia("(prefers-reduced-motion: reduce)");
   const eventChoices = ["background", "events", "both"];
   const palettes = {
@@ -31,6 +32,26 @@
   let recordingFrame = null;
   let lastRecordingSample = null;
   let recordingLevel = 0;
+  let paintLayer = null;
+  let paintCanvas = null;
+  let paintContext = null;
+  let paintGlow = null;
+  let spiralMask = null;
+  let spiralStamp = null;
+
+  function renderRecordingLevel(level) {
+    if (mode === "paint") {
+      if (paintGlow) {
+        const opacity = level ? String(Math.round(level * 70) / 100) : "";
+        if (paintGlow.style.opacity !== opacity) paintGlow.style.opacity = opacity;
+      } else if (paintLayer) {
+        const opacity = level ? String(Math.round((.4 + .42 * level) / .82 * 1000) / 1000) : "";
+        if (paintLayer.style.opacity !== opacity) paintLayer.style.opacity = opacity;
+      }
+    } else if (mode === "murmuration") {
+      globalThis.murmuration?.setRecordingLevel?.(level);
+    }
+  }
 
   function updateRecordingLevel(now) {
     recordingFrame = null;
@@ -43,7 +64,7 @@
       const timeConstant = target > recordingLevel ? 90 : 300;
       const smoothed = recordingLevel + (target - recordingLevel) * (1 - Math.exp(-elapsed / timeConstant));
       if (!target && smoothed < .005) {
-        if (recordingLevel) pulseLayer.style.removeProperty("--background-recording-level");
+        if (recordingLevel) renderRecordingLevel(0);
         recordingLevel = 0;
         if (rms === null) {
           readRecordingRms = null;
@@ -52,7 +73,7 @@
         }
       } else {
         recordingLevel = smoothed;
-        pulseLayer.style.setProperty("--background-recording-level", recordingLevel.toFixed(3));
+        renderRecordingLevel(recordingLevel);
       }
     }
     recordingFrame = requestAnimationFrame(updateRecordingLevel);
@@ -64,7 +85,7 @@
       recordingFrame = null;
       lastRecordingSample = null;
       recordingLevel = 0;
-      pulseLayer.style.removeProperty("--background-recording-level");
+      renderRecordingLevel(0);
     } else if (readRecordingRms && recordingFrame === null) {
       recordingFrame = requestAnimationFrame(updateRecordingLevel);
     }
@@ -120,28 +141,131 @@
     paint.wave.style.setProperty("--paint-variation", String(index % 2 ? -1 : 1));
   }
 
+  function drawGradient(context, x, y, radiusX, radiusY, stops) {
+    context.save();
+    context.translate(x, y);
+    context.scale(radiusX, radiusY);
+    const gradient = context.createRadialGradient(0, 0, 0, 0, 0, 1);
+    stops.forEach(([offset, color]) => gradient.addColorStop(offset, color));
+    context.fillStyle = gradient;
+    context.fillRect(-1, -1, 2, 2);
+    context.restore();
+  }
+
+  function drawPaint(paint, index, width, height) {
+    const {wave, angle, shape} = paint;
+    const color = wave.style.getPropertyValue("--wave-color");
+    const inner = wave.style.getPropertyValue("--wave-inner");
+    if (!color || !inner) return;
+    const scale = Number(wave.style.getPropertyValue("--wave-scale")) || 9;
+    const radius = Math.min(width, height) * .075 * scale;
+    const context = paintContext;
+    context.save();
+    context.translate(paint.x, paint.y);
+    if (shape !== "bloom") {
+      context.rotate(angle + Math.PI / 2);
+      if (index % 2) context.scale(-1, 1);
+    }
+    context.globalAlpha = .82;
+    if (shape === "spiral" && spiralStamp && spiralMask.complete && spiralMask.naturalWidth) {
+      const stamp = spiralStamp.getContext("2d");
+      stamp.clearRect(0, 0, 256, 256);
+      drawGradient(stamp, 128, 128, 128, 128, [[0, inner], [.6, color], [1, "transparent"]]);
+      stamp.globalCompositeOperation = "destination-in";
+      stamp.drawImage(spiralMask, 0, 0, 256, 256);
+      stamp.globalCompositeOperation = "source-over";
+      context.drawImage(spiralStamp, -radius * .8, -radius * .8, radius * 1.6, radius * 1.6);
+    } else if (shape === "watercolor") {
+      drawGradient(context, -radius * .28, -radius * .18, radius * .77, radius * .59,
+        [[0, inner], [.32, inner], [1, "transparent"]]);
+      drawGradient(context, radius * .25, radius * .18, radius * .74, radius * .62,
+        [[0, color], [.35, color], [1, "transparent"]]);
+    } else if (shape === "ribbon") {
+      drawGradient(context, 0, 0, radius, radius / 3.5,
+        [[0, inner], [.35, color], [.7, color], [1, "transparent"]]);
+    } else {
+      drawGradient(context, 0, 0, radius, radius,
+        [[0, inner], [.34, color], [.7, color], [1, "transparent"]]);
+    }
+    context.restore();
+  }
+
+  function redrawPaint() {
+    if (!paintContext) return;
+    // The trail bitmap changes on visits and settings edits. During playback
+    // only the small glow under the newest stroke follows the audio.
+    const {innerWidth: width, innerHeight: height} = window;
+    if (paintCanvas.width !== width) paintCanvas.width = width;
+    if (paintCanvas.height !== height) paintCanvas.height = height;
+    paintContext.clearRect(0, 0, width, height);
+    paintContext.globalCompositeOperation = "screen";
+    paints.forEach((paint, index) => drawPaint(paint, index, width, height));
+    const latest = paints[paints.length - 1];
+    if (latest) {
+      paintGlow.style.left = `${Math.max(0, Math.min(width, latest.x))}px`;
+      paintGlow.style.top = `${Math.max(0, Math.min(height, latest.y))}px`;
+      paintGlow.style.color = latest.wave.style.getPropertyValue("--wave-color");
+    }
+  }
+
+  function createPaintLayer() {
+    paintLayer = document.createElement("div");
+    paintLayer.className = "event-paint-layer";
+    pulseLayer.append(paintLayer);
+    paintCanvas = document.createElement("canvas");
+    paintContext = paintCanvas.getContext?.("2d");
+    if (paintContext) {
+      paintLayer.classList.add("event-paint-layer--raster");
+      paintGlow = document.createElement("span");
+      paintGlow.className = "event-paint-glow";
+      paintLayer.append(paintCanvas);
+      pulseLayer.append(paintGlow);
+      if (!spiralMask) {
+        spiralStamp = document.createElement("canvas");
+        spiralStamp.width = spiralStamp.height = 256;
+        spiralMask = new Image();
+        spiralMask.onload = redrawPaint;
+        spiralMask.src = spiralMaskUrl || "/static/paint-spiral.svg";
+      }
+    }
+    renderRecordingLevel(recordingLevel);
+  }
+
   function positionPaint() {
     const bounds = document.getElementById("worldMap")?.getBoundingClientRect();
     const centerX = bounds?.width ? bounds.left + bounds.width / 2 : window.innerWidth / 2;
     const centerY = bounds?.height ? bounds.top + bounds.height / 2 : window.innerHeight / 2;
     const radiusX = (bounds?.width || window.innerWidth) * .53;
     const radiusY = (bounds?.height || window.innerHeight) * .53;
-    paints.forEach(({wave, angle}) => {
-      wave.style.setProperty("--wave-x", `${centerX + Math.cos(angle) * radiusX}px`);
-      wave.style.setProperty("--wave-y", `${centerY + Math.sin(angle) * radiusY}px`);
+    paints.forEach(paint => {
+      paint.x = centerX + Math.cos(paint.angle) * radiusX;
+      paint.y = centerY + Math.sin(paint.angle) * radiusY;
+      if (!paintContext) {
+        paint.wave.style.setProperty("--wave-x", `${paint.x}px`);
+        paint.wave.style.setProperty("--wave-y", `${paint.y}px`);
+      }
     });
+    redrawPaint();
   }
 
   function applyMode(value) {
     const selected = ["paint", "murmuration"].includes(value) ? value : "burst";
     if (selected !== mode) {
+      if (pulseLayer) renderRecordingLevel(0);
       clearPaint();
+      paintLayer?.remove();
+      paintGlow?.remove();
+      paintLayer = null;
+      paintCanvas = null;
+      paintContext = null;
+      paintGlow = null;
       document.querySelectorAll(".event-wave--background").forEach(wave => wave.remove());
       if (!document.querySelector(".event-wave")) {
         document.body.classList.remove("preview-pulse-visible");
       }
     }
     mode = selected;
+    if (pulseLayer && recordingLevel) renderRecordingLevel(recordingLevel);
     if (mode === "murmuration") globalThis.murmuration?.start();
     else globalThis.murmuration?.stop();
     document.documentElement.dataset.backgroundAnimation = mode;
@@ -154,13 +278,22 @@
       wave.remove();
       return true;
     }
-    if (mode !== "paint") return false;
+    if (mode === "burst") {
+      // Sample once per wave instead of invalidating its keyframes every frame.
+      if (recordingLevel) wave.style.setProperty("--wave-response", recordingLevel.toFixed(3));
+      return false;
+    }
     if (paints.length === roundLength) clearPaint();
     const longitude = Number(event?.longitude ?? 0);
     const latitude = Number(event?.latitude ?? 0);
     // Stretch each location out to the map's perimeter, leaving its center clear.
     const angle = Math.atan2(-latitude / 90, longitude / 180);
     wave.classList.add("event-wave--paint");
+    if (pulseLayer) {
+      if (!paintLayer) createPaintLayer();
+      if (paintContext) wave.remove();
+      else paintLayer.append(wave);
+    }
     const paint = {wave, angle,
       palette: palette === "random" ? paletteChoices[Math.floor(Math.random() * paletteChoices.length)] : palette,
       shape: shape === "random" ? shapes[Math.floor(Math.random() * shapes.length)] : shape,
@@ -212,6 +345,7 @@
     palette = [...paletteChoices, "random"].includes(paletteInput?.value) ? paletteInput.value : "natural";
     shape = [...shapes, "random"].includes(shapeInput?.value) ? shapeInput.value : "bloom";
     paints.forEach(stylePaint);
+    redrawPaint();
   }
   paletteInput?.addEventListener("change", updatePaintChoices);
   shapeInput?.addEventListener("change", updatePaintChoices);

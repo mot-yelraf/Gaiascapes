@@ -107,13 +107,12 @@ def create_app(
     location_lock = asyncio.Lock()
 
     def local_sound_defaults():
-        """Localize bird and weather defaults while retaining verified frog regions."""
+        """Localize editable bird and weather defaults."""
         location = resolved_location if config.system_location_enabled else None
         return {
-            kind: locations_with_system_location(catalog, location) if kind != "frog_calls" else catalog
+            kind: locations_with_system_location(catalog, location)
             for kind, catalog in (
                 ("birdsong", default_birdsong_locations()),
-                ("frog_calls", default_frog_locations()),
                 ("storm_outlook", default_forecast_locations(STORM_LOCATIONS)),
             )
         }
@@ -215,7 +214,6 @@ def create_app(
             frog_calls_enabled=config.frog_calls_enabled,
             birdsong_enabled=config.birdsong_enabled,
             birdsong_provider=config.birdsong_provider,
-            kma_credentials_configured=bool(config.kma_api_key),
             xeno_canto_credentials_configured=bool(config.xeno_canto_api_key),
             eumetsat_credentials_configured=bool(
                 config.eumetsat_consumer_key and config.eumetsat_consumer_secret
@@ -223,17 +221,12 @@ def create_app(
             event_voice_options=EVENT_VOICE_OPTIONS,
             background_options=BACKGROUND_INSTRUMENT_OPTIONS,
             forecast_location_catalogs={
-                **{kind: [dict(location, selected=location["id"] in getattr(config, f"{kind}_regions"))
-                          for location in available_locations(kind)] for kind in MARINE_KINDS},
-                "frog_calls": config.frog_calls_locations,
                 "birdsong": config.birdsong_locations,
                 "commons_birdsong": default_forecast_locations(location[:4] for location in BIRDSONG_LOCATIONS),
                 "ocean_swell": config.ocean_swell_locations,
                 "storm_outlook": config.storm_outlook_locations,
             },
             default_forecast_location_catalogs={
-                **{kind: [dict(location, selected=True) for location in available_locations(kind)]
-                   for kind in MARINE_KINDS},
                 **local_sound_defaults(),
                 "ocean_swell": default_forecast_locations(SURF_LOCATIONS),
             },
@@ -377,7 +370,7 @@ def create_app(
                 kind: getattr(config, f"{kind}_locations")
                 for kind in ("birdsong", "frog_calls", "storm_outlook")
             },
-            "default_sound_locations": local_sound_defaults(),
+            "default_sound_locations": {**local_sound_defaults(), "frog_calls": default_frog_locations()},
         }
 
     @app.get("/api/events")

@@ -65,6 +65,18 @@ def test_names_from_recording_providers():
     }}) == 'Redpoll. Ness'
 
 
+def test_whale_announcements_omit_hydrophone_codes_in_both_speech_paths():
+    event = {'kind': 'whale_song', 'traits': {
+        'title': 'Humpback whale song', 'place': 'Channel Islands, California · CI02',
+    }}
+    assert recording_announcement(event) == 'Humpback whale. Channel Islands, California'
+    assert announcements.localized_recording_announcement(event, 'fr') == (
+        'Baleine à bosse. Îles Anglo-Normandes, Californie', False,
+    )
+    event['traits']['place'] = 'ci02'
+    assert recording_announcement(event) == 'Humpback whale'
+
+
 def test_render_is_bounded_cached_and_uses_stdin(tmp_path, monkeypatch):
     monkeypatch.setattr(announcements, 'espeak_executable', lambda: '/fake/espeak-ng')
     calls = []
@@ -155,7 +167,7 @@ def test_settings_persist_and_speech_route_uses_retained_cues(tmp_path, monkeypa
     assert response.headers['content-type'] == 'audio/wav'
     assert response.headers['cache-control'] == 'no-store'
     html = client.get('/').text
-    assert html.index('id="listenButton"') < html.index('id="displayUnits"') < html.index('id="announcementTile"')
+    assert html.index('id="listenButton"') < html.index('id="announcementTile"') < html.index('id="displayUnits"')
     assert html.index('id="backgroundSourcesHeading"') < html.index('id="announcementsEnabled"') < html.index('id="eventSourcesHeading"')
     assert html.count('id="announcementsEnabled"') == 1
     assert all(f'value="{voice}"' in html for voice in ANNOUNCEMENT_VOICES)
@@ -164,9 +176,9 @@ def test_settings_persist_and_speech_route_uses_retained_cues(tmp_path, monkeypa
     assert client.put('/api/settings/audio', json={'announcements_enabled': False}).status_code == 200
     voice_options = client.get('/').text.split('id="announcementVariant"', 1)[1].split("</select>", 1)[0]
     assert 'data-variant="female" hidden' in voice_options
-    assert 'value="none" selected>None</option>' in voice_options
+    assert 'value="none" selected>Off</option>' in voice_options
     assert re.findall(r"<option[^>]*>([^<]+)</option>", voice_options) == [
-        "None", "System", "Male", "Female",
+        "Off", "System", "Male", "Female",
     ]
 
 

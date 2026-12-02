@@ -112,19 +112,11 @@ def build_settings_plan(inventory, base_plan):
                 verify_announcement=(bool(extra.get('announcementsEnabled'))
                                      and extra.get('announcementVolume', 75) > 0)
                 if control.startswith('announcement') else None)
-    for catalog in ('birdsong', 'frog_calls', 'ocean_swell', 'storm_outlook'):
+    for catalog in ('birdsong', 'ocean_swell', 'storm_outlook'):
         for action in ('edit', 'map', 'restore'):
             add(f'locations/{catalog}/{action}', neutral, {f'locations:{catalog}:{action}': True},
                 action={'kind': 'locations', 'catalog': catalog, 'operation': action}, short_check=True,
                 extra={'birdsongProvider': 'xeno_canto'} if catalog == 'birdsong' else {})
-    for catalog in ('whale_song', 'dolphin_calls'):
-        for site in inventory['_locations'][catalog]:
-            for included in ((False, True) if site.get('selected', True) else (True, False)):
-                add(f'locations/{catalog}/{site["id"]}/{included}', neutral,
-                    {f'locations:{catalog}:{site["id"]}': included}, short_check=True,
-                    action={'kind': 'marine_site', 'catalog': catalog, 'site': site, 'included': included})
-        add(f'locations/{catalog}/restore', neutral, {f'locations:{catalog}:restore': True}, short_check=True,
-            action={'kind': 'locations', 'catalog': catalog, 'operation': 'restore'})
     add('locations/birdsong/read-only', neutral, {'locations:birdsong:read-only': True}, short_check=True,
         action={'kind': 'read_only'})
     for control in ('displayUnits', 'backgroundInstrument', 'event1Instrument', 'event2Instrument', 'event3Instrument'):
@@ -181,7 +173,7 @@ def apply_extra_controls(profiler, step):
             field = SELECT_FIELDS[control]
         expected[field] = value
     action = step.get('action', {})
-    if action.get('kind') in ('locations', 'marine_site', 'read_only'):
+    if action.get('kind') in ('locations', 'read_only'):
         expected.update(apply_location_action(profiler, action))
     if action.get('kind') == 'navigation':
         profiler.pane('instruments')
@@ -209,7 +201,7 @@ def apply_extra_controls(profiler, step):
 
 
 def apply_location_action(profiler, action):
-    """Edit all location fields, move a marker, restore defaults, or select marine sites."""
+    """Edit location fields, move a marker, or restore defaults."""
     catalog = action.get('catalog', 'birdsong')
     profiler.pane('locations')
     profiler.page.locator(f'[data-location-catalog="{catalog}"]').click()
@@ -220,26 +212,11 @@ def apply_location_action(profiler, action):
         if not profiler.page.locator('#restoreForecastLocations').is_disabled():
             raise RuntimeError('Commons Birdsong restore control must be disabled')
         return {}
-    field = catalog + ('_regions' if catalog in ('whale_song', 'dolphin_calls') else '_locations')
+    field = catalog + '_locations'
     before = profiler.api('/api/config')[field]
-    if action['kind'] == 'marine_site':
-        site = action['site']
-        profiler.page.get_by_label(f'Include {site["name"]}', exact=True).set_checked(action['included'])
-        selected = set(before)
-        if not action['included'] and selected == {site['id']}:
-            alternate = next(item for item in profiler.inventory_data['_locations'][catalog] if item['id'] != site['id'])
-            profiler.page.get_by_label(f'Include {alternate["name"]}', exact=True).check()
-            selected.add(alternate['id'])
-        (selected.add if action['included'] else selected.discard)(site['id'])
-        return {field: sorted(selected)}
     operation = action['operation']
     if operation == 'restore':
         profiler.page.locator('#restoreForecastLocations').click()
-    if catalog in ('whale_song', 'dolphin_calls'):
-        sites = profiler.inventory_data['_locations'][catalog]
-        selected = [site['id'] for site in sites if profiler.page.get_by_label(
-            f'Include {site["name"]}', exact=True).is_checked()]
-        return {field: sorted(selected)}
     if operation == 'edit':
         for index, location in enumerate(before):
             profiler.page.get_by_role('button', name=f'Select location {index + 1}', exact=True).click()
