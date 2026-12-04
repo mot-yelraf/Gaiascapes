@@ -24,6 +24,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(process.argv[1], 'utf8');
 const elements = [];
 let frame;
+let delay;
 const audio = {duration: NaN, currentTime: 0, fullRecording: true, ended: false};
 const activeRecordingAudio = new Set([audio]);
 const context = vm.createContext({
@@ -40,7 +41,7 @@ const context = vm.createContext({
     return element;
   },
   setTimeout: (callback, interval) => {
-    assert.ok(interval >= 40 && interval <= 150);
+    delay = interval;
     frame = callback;
   },
 });
@@ -52,8 +53,10 @@ vm.runInContext("animateMapEvent({kind: 'whale_song', latitude: 37, longitude: -
 const [group, pulse, core] = elements;
 assert.deepEqual(core.dataset, {mapLatitude: 37, mapLongitude: -122, mapMarkerLabel: 'Whale song'});
 assert.equal(pulse.style.visibility, 'hidden');
+assert.equal(delay, 150);
 audio.duration = 120;
 frame();
+assert.equal(delay, 960);
 assert.equal(pulse.style['--map-pulse-duration'], '120s');
 assert.equal(pulse.style.animationPlayState, 'paused');
 audio.currentTime = 60;
@@ -75,6 +78,7 @@ vm.runInContext("animateMapEvent({traits: {}}, '', 'background', 8, audio)", con
 const previewGroup = elements[4], previewPulse = elements[5];
 assert.equal(previewPulse.style['--map-pulse-duration'], '8s');
 assert.equal(previewPulse.style.animationDelay, '-4s');
+assert.equal(delay, 64);
 activeRecordingAudio.delete(audio);
 frame();
 assert.equal(previewGroup.removed, true);

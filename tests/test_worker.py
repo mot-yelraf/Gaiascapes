@@ -5,7 +5,10 @@ external providers and installed runtime data.
 """
 
 import asyncio
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
+import sys
 import threading
 import time
 
@@ -15,7 +18,22 @@ from gaiascapes.events import GaiaEvent
 from gaiascapes_host.open_meteo import OpenMeteoMarineClient
 from gaiascapes_host.polling import PollingCoordinator
 from gaiascapes_host.usgs import UsgsClient
-from gaiascapes_host.worker import call_client
+from gaiascapes_host.worker import call_client, run_operation
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux worker scheduling policy")
+@pytest.mark.parametrize("method", ["fetch", "event_at"])
+def test_linux_provider_worker_priority_is_scoped_to_fetch(method):
+    """Background fetches yield CPU without changing the parent or recording workers."""
+    parent_priority = os.getpriority(os.PRIO_PROCESS, 0)
+    read_priority = partial(os.getpriority, os.PRIO_PROCESS, 0)
+    operation = ("client", "types", "SimpleNamespace", {method: read_priority}, None, method, ())
+
+    priority, _, error = run_operation(operation, 5)
+
+    assert error is None
+    assert priority == (max(5, parent_priority) if method == "fetch" else parent_priority)
+    assert os.getpriority(os.PRIO_PROCESS, 0) == parent_priority
 
 
 def test_completed_worker_preserves_provider_cache_and_status():

@@ -55,8 +55,11 @@
 
   function updateRecordingLevel(now) {
     recordingFrame = null;
-    const elapsed = lastRecordingSample === null ? 1000 / 30 : now - lastRecordingSample;
-    if (elapsed >= 1000 / 30) {
+    // The Paint glow is already smoothed. Limit its opacity changes to reduce
+    // viewport repaint work on desktops that render the page in software.
+    const interval = mode === "paint" ? 100 : 1000 / 30;
+    const elapsed = lastRecordingSample === null ? interval : now - lastRecordingSample;
+    if (elapsed >= interval) {
       lastRecordingSample = now;
       const rms = readRecordingRms();
       // Map -64 to -30 dBFS onto the visual response. Ramp up faster than we fade out.

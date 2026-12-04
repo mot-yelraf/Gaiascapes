@@ -52,4 +52,7 @@ if [[ -n "${GAIA_SCAPE_AUDIO_DEVICE:-}" ]]; then
   printf 'Requesting SuperCollider output device: %s\n' "$GAIA_SCAPE_AUDIO_DEVICE"
 fi
 SCLANG_PORT="${GAIA_SCAPE_SCLANG_PORT:-57131}"
+if [[ "${GAIA_SCAPE_FOLLOW_PIPEWIRE:-}" == yes && -x "$PYTHON_BIN" ]]; then
+  exec "$PYTHON_BIN" -m gaiascapes_host.pipewire "$SCLANG" -u "$SCLANG_PORT" "$SC_SCRIPT" "$@"
+fi
 exec "$SCLANG" -u "$SCLANG_PORT" "$SC_SCRIPT" "$@"

@@ -606,7 +606,7 @@ function renderMapHistory(events) {
   });
 }
 
-function syncRecordingAnimation(element, durationProperty, audio, animationDuration, remove) {
+function syncRecordingAnimation(element, durationProperty, audio, animationDuration, remove, maxInterval = 150) {
   element.style.animationPlayState = "paused";
   let lastDuration;
   let lastPosition;
@@ -628,9 +628,8 @@ function syncRecordingAnimation(element, durationProperty, audio, animationDurat
       element.style.animationDelay = `-${position}s`;
       lastPosition = position;
     }
-    // A recording pulse spans seconds or minutes. Sampling its audio clock
-    // avoids invalidating the map and filters on every display frame.
-    setTimeout(syncPlayback, knownDuration ? Math.min(150, Math.max(40, duration * 8)) : 150);
+    // Sample the audio clock without invalidating the display on every frame.
+    setTimeout(syncPlayback, knownDuration ? Math.min(maxInterval, Math.max(40, duration * 8)) : 150);
   };
   syncPlayback();
 }
@@ -653,7 +652,9 @@ function animateMapEvent(event, instrument, role, animationDuration, audio = nul
   layer.append(group);
   if (role === "background") updateMapBackgroundLocation({name: event.traits?.place || "", latitude: event.latitude, longitude: event.longitude}, colors.primary);
   if (audio) {
-    syncRecordingAnimation(pulse, "--map-pulse-duration", audio, animationDuration, () => group.remove());
+    // On a long track the small ring changes by less than a pixel between samples.
+    // Slow its updates to reduce map repaints in software WebKit.
+    syncRecordingAnimation(pulse, "--map-pulse-duration", audio, animationDuration, () => group.remove(), 1000);
   } else {
     setTimeout(() => group.remove(), (animationDuration * 1000) + 400);
   }
