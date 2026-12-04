@@ -54,3 +54,17 @@ setting in an isolated test installation and repeat the capture.
   excludes process arguments and raw API payloads.
 
 For isolated UI interaction and settings tests, see [UI profiling](ui-profiling.md).
+
+## Audio gaps on Linux
+
+Use `pw-top` during a reproducible playback run and log changes in its ERR
+column for the output device, playback stream, and any recording tap.
+Compare changes with capture timestamps and host CPU samples. A recording
+tap can lose frames itself, so count device errors separately.
+
+To check scheduling, run `ps -T -C pipewire -o pid,spid,comm,cls,rtprio` and
+check the PipeWire service logs for realtime scheduling failures. A data-loop
+thread running with the normal time-sharing policy can miss deadlines during
+CPU bursts. On Debian-family desktops, check whether the system provides
+RealtimeKit or grants PipeWire realtime priority through resource limits.
+See [PipeWire realtime scheduling](https://docs.pipewire.org/page_module_rt.html).

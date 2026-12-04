@@ -108,6 +108,12 @@ def main():
     operation = pickle.load(sys.stdin.buffer)
     with redirect_stdout(sys.stderr):
         mode, module, name, *arguments = operation
+        if sys.platform.startswith('linux') and mode == 'client' and arguments[2] == 'fetch':
+            # Provider bursts compete with PipeWire's audio deadlines on Linux.
+            # Yield in the worker while keeping user-selected recordings at their normal priority.
+            with suppress(OSError):
+                if os.getpriority(os.PRIO_PROCESS, 0) < 5:
+                    os.setpriority(os.PRIO_PROCESS, 0, 5)
         target = getattr(importlib.import_module(module), name)
         changes = {}
         try:

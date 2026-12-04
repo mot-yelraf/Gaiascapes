@@ -61,14 +61,30 @@ On Debian-family systems:
 
 ```sh
 sudo apt update
-sudo apt install python3 python3-venv python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 supercollider-language supercollider-server pipewire-jack wireplumber
+sudo apt install python3 python3-venv python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 supercollider-language supercollider-server pipewire-jack wireplumber espeak-ng
 ```
 
 On Linux, the GUI launcher automatically uses `pw-jack` for the renderer when
 `wpctl status` confirms an active PipeWire session. This uses the desktop audio
 service instead of starting a separate JACK server against the ALSA device.
+SuperCollider follows the desktop's default playback sink as it appears or
+changes. Explicit SuperCollider output selections retain their own routing.
 Without an active PipeWire session, the launcher retains standalone JACK. See
 [PipeWire JACK support](https://pipewire.pages.freedesktop.org/pipewire/page_man_pw-jack_1.html).
+
+On a Raspberry Pi desktop, select the monitor in the system sound controls.
+Use `aplay -l` to see the ALSA HDMI device and `wpctl status` to verify
+there is an HDMI playback sink. If ALSA sees HDMI and PipeWire has no usable
+sink, check the connector, monitor audio support, and PipeWire/WirePlumber
+profile on that system. Gaiascapes uses the sink the desktop exposes.
+
+For a fresh install, play a recording with Announce enabled and use the
+**440 Hz Test Tone** preview. Check `pw-link -l` for both SuperCollider links
+to the selected stereo sink. Repeat after restarting the app, after reboot,
+and after switching from headphones to HDMI while the app is running. The
+packaged app reports routing in `data/desktop.log`. The Debian package also
+recommends RealtimeKit so PipeWire can request realtime scheduling when the
+system has no suitable realtime limits.
 
 On macOS, `install.sh` (also invoked by `scripts/install_macos.sh`) checks Python
 before changing the installation. If it is missing or older than 3.10, the

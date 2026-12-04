@@ -19,7 +19,7 @@ install_linux_packages() {
 }
 
 ensure_linux_host_dependencies() {
-  local packages=(python3 python3-venv python3-pip) package status
+  local packages=(python3 python3-venv python3-pip espeak-ng) package status
   local missing=()
   if [[ "$INSTALL_MODE" == desktop ]]; then
     packages+=(python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 wireplumber)

@@ -144,12 +144,16 @@ def main(argv=None) -> int:
         previous_streams = sys.stdout, sys.stderr
         sys.stdout = sys.stderr = log
         renderer = None
+        renderer_route = None
         renderer_stop_lock = threading.Lock()
 
         def stop_owned_renderer():
             """Finish audio cleanup before native Quit can terminate Python."""
-            nonlocal renderer
+            nonlocal renderer, renderer_route
             with renderer_stop_lock:
+                if renderer_route is not None:
+                    renderer_route.close()
+                    renderer_route = None
                 if renderer is None:
                     return
                 if renderer.poll() is None:
@@ -192,12 +196,17 @@ def main(argv=None) -> int:
                             try:
                                 command = _audio_command(data_dir)
                                 if command:
+                                    environment = external_environment()
+                                    if command[0] == "pw-jack":
+                                        from .pipewire import follow_default_output
+                                        renderer_route = follow_default_output(environment, log)
                                     renderer = subprocess.Popen(
-                                        command, env=external_environment(), stdout=log, stderr=log,
+                                        command, env=environment, stdout=log, stderr=log,
                                         start_new_session=sys.platform != "win32",
                                         creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
                                     )
                             except (OSError, subprocess.SubprocessError) as exc:
+                                stop_owned_renderer()
                                 print(f"Synthesized audio could not start: {exc}. Continuing with the app.", file=sys.stderr)
             if os.environ.get("GAIA_SCAPE_INSTALL_BIRDSONG", "yes") != "no":
                 threading.Thread(target=_install_media, daemon=True, name="birdsong-setup").start()

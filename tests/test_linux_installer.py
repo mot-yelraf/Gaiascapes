@@ -99,7 +99,7 @@ ensure_linux_host_dependencies
     if state == 'present':
         assert 'PACKAGES:' not in result.stdout
     else:
-        assert 'PACKAGES:python3 python3-venv python3-pip' in result.stdout
+        assert 'PACKAGES:python3 python3-venv python3-pip espeak-ng' in result.stdout
         assert ('python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 wireplumber' in result.stdout) == (mode == 'desktop')
     installer = Path('install.sh').read_text()
     assert installer.index('ensure_linux_host_dependencies') < installer.index('command -v "$PYTHON_BIN"')
@@ -132,7 +132,7 @@ def test_gui_launcher_wraps_renderer_in_active_pipewire_session(tmp_path, platfo
     executable(tools / 'wpctl', f'exit {0 if active else 1}')
     if wrapper:
         executable(tools / 'pw-jack', 'echo WRAPPED >> "$TEST_LOG"\nexec "$@"')
-    executable(runtime / 'scripts/run_supercollider.sh', 'echo RENDERER >> "$TEST_LOG"')
+    executable(runtime / 'scripts/run_supercollider.sh', 'echo "RENDERER:$GAIA_SCAPE_FOLLOW_PIPEWIRE" >> "$TEST_LOG"')
     executable(runtime / '.venv/bin/python', 'echo "DESKTOP:$*" >> "$TEST_LOG"')
     result = subprocess.run(
         [shutil.which('bash'), str(runtime / 'scripts/run_gaiascapes_gui.sh'), '--test-argument'],
@@ -144,7 +144,7 @@ def test_gui_launcher_wraps_renderer_in_active_pipewire_session(tmp_path, platfo
     commands = log.read_text().splitlines()
     expected_wrapper = platform == 'Linux' and active and wrapper
     assert ('WRAPPED' in commands) == expected_wrapper
-    assert 'RENDERER' in commands
+    assert ('RENDERER:yes' if expected_wrapper else 'RENDERER:') in commands
     assert 'DESKTOP:-m gaiascapes_host.desktop --test-argument' in commands
     if platform == 'Linux' and active and not wrapper:
         assert 'pw-jack is missing' in result.stderr

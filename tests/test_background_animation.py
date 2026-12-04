@@ -91,6 +91,12 @@ rms = .05;
 follow();
 frame();
 assert.ok(Number(paint.style.opacity) > .488);
+const paintReads = reads;
+frame();
+frame();
+assert.equal(reads, paintReads); // Paint waits at least 100 ms between samples.
+frame();
+assert.equal(reads, paintReads + 1);
 inputs[0].change();
 assert.equal(wave.removed, true);
 assert.equal(paint.removed, true);
