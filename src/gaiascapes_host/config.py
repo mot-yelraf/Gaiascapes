@@ -34,6 +34,7 @@ DISPLAY_CHOICES = {
     "background_murmuration_palette": ("natural", "aurora", "wildflower", "pastel", "random"),
     "background_paint_shape": ("bloom", "watercolor", "ribbon", "spiral", "random"),
     "background_events": ("background", "events", "both"),
+    "weather_overlay": ("off", "radar", "satellite", "rain_thunder", "wind", "temperature", "rotate"),
 }
 SUPPORTED_SOURCES = (
     "usgs",
@@ -231,6 +232,7 @@ class AppConfig:
     background_events: str = "background"
     map_projection: str = "eckert_iv"
     map_center_longitude: int = 0
+    weather_overlay: str = "rotate"
     system_location_enabled: bool = True
     continuous_interval_seconds: float = 23.0
     osc_host: str = "127.0.0.1"

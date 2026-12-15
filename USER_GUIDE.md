@@ -10,6 +10,8 @@ Peace Hill Studios hope you find the app fun and educational with soothing backg
 
 The legend distinguishes background locations, event locations, and **My location**. Moving the pointer over the map displays coordinates. The system-location marker, when available, shows the host’s approximate location derived from its public IP address. Background locations come from the sound’s location catalog; the host location can seed location 1 for Xeno-canto Birdsong and Storm Outlook at startup (see [Location privacy](#location-privacy)).
 
+The main map can also show [weather overlays](#weather-overlay) beneath the event and location markers.
+
 The main view is the map, with the animated themed background behind it. Use the **Previous**, **Play/Pause**, and **Next** controls beside the title. Playback status and errors appear beside the controls. Open Settings with the **gear (⚙)** in its themed pill, centered beneath the playback strip. Settings contains **Sound Sources**, **Sound Choices**, **Sound Locations**, **Display**, and finally **Event History**. The version appears above the Settings heading.
 
 ### Map magnifier
@@ -427,6 +429,22 @@ In **Settings → Display → Map**, choose a **Projection Model** and a **Map V
 Changing either selector updates both maps immediately. Terrain, grid lines, markers, and coordinate picking follow the selected view; the location catalogs keep their geographic coordinates. Click **Save settings** to remember the map preferences for this installation. Closing without saving leaves the preview visible in the current page; reloading restores the saved settings.
 
 ![Main map with 180° longitude at its center](docs/images/user-guide/21-pacific-map.png)
+
+#### Weather Overlay
+
+Open **Settings → Display → Map** and use the **Weather Overlay** selector beside **Projection Model** and **Map View**. Your selection previews on the main map immediately. Click **Save settings** to keep it. The map legend shows the active layer, its source, and the frame or model time when available.
+
+| Option | What you see |
+| --- | --- |
+| **Off** | The terrain map with its usual markers. |
+| **Radar** | The latest observed precipitation radar from RainViewer. Gaiascapes checks for a new frame every five minutes. |
+| **Satellite** | Recent infrared satellite imagery from NOAA nowCOAST, showing cloud patterns by day and night. |
+| **Rain/Thunder** | RainViewer radar with markers for lightning flashes captured by this installation over the past 15 minutes. Lightning coverage depends on your enabled sources. |
+| **Wind** | NOAA GFS surface wind speed shown in color. Animated trails follow the direction the wind is blowing. |
+| **Temperature** | NOAA GFS near-surface air temperature shown in color. |
+| **Rotate** | The default. Cycles through Radar, Satellite, Rain/Thunder, Wind, and Temperature in that order, with 23 seconds per layer. |
+
+Weather layers reveal from the center of the map outward. If your device uses **Reduce Motion**, layers switch instantly and Wind shows static direction arrows. Weather data requires an internet connection. Coverage and update times vary by source.
 
 ## Event History
 
