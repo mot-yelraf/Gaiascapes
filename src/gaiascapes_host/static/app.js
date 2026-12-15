@@ -1705,6 +1705,17 @@ async function stopPlayback() {
   }
 }
 const worldMap = byId("worldMap");
+const weatherOverlay = worldMap && globalThis.createMapWeather({
+  layer: byId("mapWeatherLayer"), credit: byId("mapWeatherCredit"),
+  incoming: byId("mapWeatherIncoming"), outgoing: byId("mapWeatherOutgoing"), reveal: byId("mapWeatherReveal"),
+  windTrails: globalThis.createMapWindTrails(byId("mapWindTrails"), projectCoordinates),
+  status: byId("mapWeatherStatus"), selector: byId("weatherOverlay"),
+  source: byId("mapWeatherSource"), lightningLayer: byId("mapWeatherLightning"),
+  scale: byId("mapWeatherScale"), scaleLow: byId("mapWeatherScaleLow"), scaleHigh: byId("mapWeatherScaleHigh"),
+  createSvg: createSvgElement, project: projectCoordinates, imperial: usesImperialUnits,
+  inverseProject: inverseProjectCoordinates, projectOffset: projectMapOffset,
+  text: uiText,
+});
 if (worldMap) {
   renderMapProjection();
   renderMapGrid();
@@ -2119,6 +2130,7 @@ function initializeSettings() {
     byId("mapCoordinateReadout").textContent = uiText("Click or tap the map to zoom in");
     renderMapProjection();
     renderMapGrid();
+    weatherOverlay.render();
     invalidateForecastLocationEditor();
   }
   byId("mapProjection").addEventListener("change", updateMapDisplay);
@@ -2402,6 +2414,7 @@ function initializeSettings() {
     });
   });
   byId("displayUnits").addEventListener("change", () => {
+    weatherOverlay.render();
     Promise.all([updateStatus(), updateEvents()]);
   });
   const updateBirdsongCredentials = () => {
@@ -2442,6 +2455,7 @@ function initializeSettings() {
           background_murmuration_palette: byId("backgroundMurmurationPalette").value,
           background_paint_shape: byId("backgroundPaintShape").value,
           background_events: byId("backgroundEvents").value,
+          weather_overlay: byId("weatherOverlay").value,
         }),
       });
       await request("/api/settings/locations", {

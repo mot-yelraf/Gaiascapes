@@ -176,6 +176,15 @@ button.quiet { padding: 7px 10px; color: var(--muted); background: transparent; 
 .map-view { margin-top: 12px; }
 .map-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; width: 70%; gap: 18px; margin: 16px auto 0; }
 .cue-count { color: var(--muted); font-size: .75rem; white-space: nowrap; }
+.map-weather-credit { color: var(--muted); font-size: .75rem; }
+.map-weather-credit a { color: inherit; }
+.map-weather-graphics { pointer-events: none; }
+.map-weather-image { opacity: .8; }
+#mapWindTrails { display: block; }
+.map-weather-lightning { fill: #fff2a1; stroke: #3d2b12; stroke-width: .6; }
+.map-weather-scale { display: inline-flex; align-items: center; gap: .35rem; color: var(--muted); font-size: .75rem; }
+.map-weather-scale[hidden] { display: none; }
+.map-weather-scale i { width: 5rem; height: .45rem; background: var(--weather-scale); }
 .map-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; color: var(--muted); font-size: .75rem; }
 .map-legend span { display: inline-flex; align-items: center; gap: 7px; }
 .map-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
@@ -444,6 +453,8 @@ button.quiet { padding: 7px 10px; color: var(--muted); background: transparent; 
 .forecast-coordinate-input input { width: 100%; min-width: 0; padding: .3rem .35rem; background: #101b17; font-size: .68rem; font-variant-numeric: tabular-nums; }
 .forecast-location-name { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .45rem; color: var(--muted); font-size: .63rem; }
 .forecast-location-name input { width: 100%; min-width: 0; padding: .4rem .5rem; background: #101b17; }
+.map-display-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; margin-top: .8rem; }
+.map-display-options .settings-field { min-width: 0; align-content: end; }
 .location-editor-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex: 0 0 auto; gap: .85rem; margin-top: .8rem; }
 .location-editor-options .settings-field { min-width: 0; }
 .modal-footer { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4.3rem; padding: .8rem 1.2rem; border-top: 1px solid var(--line); background: #0c1511; }
@@ -476,6 +487,7 @@ button.quiet { padding: 7px 10px; color: var(--muted); background: transparent; 
 }
 
 @media (max-width: 520px) {
+  .map-display-options { grid-template-columns: 1fr; }
   header { flex-direction: column-reverse; }
   .header-actions { align-self: flex-end; }
   .map-heading { align-items: center; }

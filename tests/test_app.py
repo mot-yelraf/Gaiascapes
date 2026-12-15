@@ -142,8 +142,7 @@ def test_web_app_captures_and_reports_status(tmp_path):
         assert "USGS Earthquake Hazards Program data" not in home.text
         assert 'id="settingsDialog"' in home.text
         assert home.text.count("preview-instrument-button") == 4
-        assert home.text.count('<option value="none"') == 5
-        assert home.text.count(">Off</option>") == 5
+        assert len(re.findall(r'<option value="none"[^>]*>Off</option>', home.text)) == 5
         assert 'id="event1Instrument"' in home.text
         assert 'id="event2Instrument"' in home.text
         assert 'id="event3Instrument"' in home.text
@@ -3094,7 +3093,7 @@ def test_display_settings_persist_and_restore_without_browser_storage(tmp_path, 
         "theme": "ocean", "background_animation": animation,
         "background_murmuration_palette": "wildflower",
         "background_palette": "random", "background_paint_shape": "spiral",
-        "background_events": "both",
+        "background_events": "both", "weather_overlay": "off",
     }
     app = create_app(tmp_path, auto_capture=False, usgs_client=FakeUsgs())
     with TestClient(app) as client:
@@ -3106,6 +3105,9 @@ def test_display_settings_persist_and_restore_without_browser_storage(tmp_path, 
             ("background", "Background"), ("events", "Events"), ("both", "Background &amp; Events"),
         ]
         assert '<option value="spiral">Spiral</option>' in home
+        display = home.split('data-pane="theme" hidden>')[1].split('</section>')[0]
+        assert display.index('id="mapCenterLongitude"') < display.index('id="weatherOverlay"')
+        assert '<option value="rotate" selected>Rotate</option>' in display
         response = client.put("/api/settings/display", json=selected)
         assert response.status_code == 200
         assert response.json() == selected
@@ -3123,7 +3125,38 @@ def test_display_settings_persist_and_restore_without_browser_storage(tmp_path, 
     with TestClient(restarted) as client:
         home = client.get("/").text
         assert '<html lang="en" data-theme="ocean">' in home
+        assert '<option value="off" selected>Off</option>' in home
         match = re.search(r'<script id="displaySettingsData" type="application/json">(.*?)</script>', home)
         assert match is not None
         assert json.loads(match.group(1)) == selected
         assert client.put("/api/settings/display", json={}).json() == selected
+
+
+def test_weather_overlay_modes_and_weather_data(tmp_path, monkeypatch):
+    """Persist each overlay and keep observed lightning separate from map history."""
+    app = create_app(tmp_path, auto_capture=False, usgs_client=FakeUsgs())
+    now = time.time()
+    app.state.service.store.add_events((
+        GaiaEvent("test", "recent-flash", "lightning_flash", now - 30, 12, 34),
+        GaiaEvent("test", "older-flash", "lightning_flash", now - 1000, 56, 78),
+        GaiaEvent("test", "recent-quake", "earthquake", now - 10, 23, 45),
+    ))
+    monkeypatch.setattr("gaiascapes_host.app.fetch_gfs_map", lambda kind: (kind.encode(), 100))
+    vectors = {"time": 100, "width": 1, "height": 1, "east": [2], "north": [-3]}
+    monkeypatch.setattr("gaiascapes_host.app.fetch_gfs_wind", lambda: vectors)
+    with TestClient(app) as client:
+        for mode in ("radar", "satellite", "rain_thunder", "wind", "temperature", "rotate", "off"):
+            assert client.put("/api/settings/display", json={"weather_overlay": mode}).json()["weather_overlay"] == mode
+            assert f'<option value="{mode}" selected>' in client.get("/").text
+        assert client.get("/api/weather/lightning").json() == {
+            "flashes": [{"latitude": 12, "longitude": 34, "timestamp": now - 30}],
+        }
+        assert all(event["kind"] != "lightning_flash" for event in client.get("/api/events").json()["events"])
+        for kind in ("wind", "temperature"):
+            response = client.get(f"/api/weather/model/{kind}")
+            assert response.content == kind.encode()
+            assert response.headers["X-Weather-Time"] == "100"
+        assert client.get("/api/weather/model/unknown").status_code == 404
+        wind = client.get("/api/weather/wind-vectors")
+        assert wind.json() == vectors
+        assert wind.headers["Cache-Control"] == "private, max-age=300"

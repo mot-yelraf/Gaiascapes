@@ -76,10 +76,24 @@
           <desc id="worldMapInstructions">{{ tr("Click or tap a location to zoom in. Press Enter or Space to zoom to the latest marker or the map center.") }}</desc>
           <defs>
             <clipPath id="mapGlobeClip"><path id="mapGlobeClipPath"/></clipPath>
+            <circle id="mapWeatherReveal" cx="512" cy="512" r="0"/>
+            <clipPath id="mapWeatherRevealClip"><use href="#mapWeatherReveal"/></clipPath>
+            <mask id="mapWeatherOutgoingMask" maskUnits="userSpaceOnUse" x="69" y="222" width="886" height="580">
+              <rect x="69" y="222" width="886" height="580" fill="white"/>
+              <use href="#mapWeatherReveal" fill="black"/>
+            </mask>
           </defs>
           <path class="map-glow" id="mapGlowPath"/>
           <path class="map-ocean" id="mapOceanPath"/>
           <image data-map-terrain href="/static/world-terrain-{{ map_projection }}{{ "-" ~ map_center_longitude if map_center_longitude else "" }}.png" x="69" y="222" width="886" height="580" aria-hidden="true"/>
+          <g class="map-weather-graphics" clip-path="url(#mapGlobeClip)" aria-hidden="true">
+            <g id="mapWeatherOutgoing" mask="url(#mapWeatherOutgoingMask)"></g>
+            <g id="mapWeatherIncoming">
+              <image id="mapWeatherLayer" class="map-weather-image" x="69" y="222" width="886" height="580"/>
+              <foreignObject x="69" y="222" width="886" height="580" display="none"><canvas id="mapWindTrails" width="886" height="580"></canvas></foreignObject>
+              <g id="mapWeatherLightning" class="map-weather-lightning"></g>
+            </g>
+          </g>
           <g id="mapGridLayer" clip-path="url(#mapGlobeClip)" aria-hidden="true"></g>
           <g id="mapHistoryLayer" clip-path="url(#mapGlobeClip)" aria-hidden="true"></g>
           <g id="mapBackgroundLayer" clip-path="url(#mapGlobeClip)" aria-hidden="true"></g>
@@ -92,6 +106,8 @@
       <div class="map-heading">
         <div class="map-legend" aria-label="{{ tr('Map marker legend') }}"><span><i class="map-legend-background"></i>{{ tr("Background") }}</span><span><i class="map-legend-event"></i>{{ tr("Event") }}</span><span><b class="map-legend-system" aria-hidden="true"></b>{{ tr("My location") }}</span></div>
         <span class="cue-count" id="cueCount">{{ tr("{count} cues", count=0) }}</span>
+        <span id="mapWeatherCredit" class="map-weather-credit" hidden><a id="mapWeatherSource" target="_blank" rel="noopener noreferrer"></a> <span id="mapWeatherStatus" role="status"></span></span>
+        <span id="mapWeatherScale" class="map-weather-scale" hidden><span id="mapWeatherScaleLow"></span><i aria-hidden="true"></i><span id="mapWeatherScaleHigh"></span></span>
       </div>
     </section>
 
@@ -220,7 +236,7 @@
               <option value="english" lang="en" {% if display_settings.language_mode == "english" %}selected{% endif %}>English</option>
             </select></label>
             <div class="pane-heading"><div><h3>{{ tr("Map") }}</h3><p>{{ tr("Choose the projection and center longitude for both maps.") }}</p></div></div>
-            <div class="location-editor-options">
+            <div class="map-display-options">
               <label class="settings-field" for="mapProjection"><span>{{ tr("Projection Model") }}</span><select id="mapProjection">
                 <option value="robinson" {% if map_projection == "robinson" %}selected{% endif %}>Robinson</option>
                 <option value="eckert_iv" {% if map_projection == "eckert_iv" %}selected{% endif %}>Eckert IV</option>
@@ -230,6 +246,15 @@
                 <option value="90" {% if map_center_longitude == 90 %}selected{% endif %}>{{ tr("90° east longitude centered") }}</option>
                 <option value="-90" {% if map_center_longitude == -90 %}selected{% endif %}>{{ tr("90° west longitude centered") }}</option>
                 <option value="180" {% if map_center_longitude == 180 %}selected{% endif %}>{{ tr("180° longitude centered") }}</option>
+              </select></label>
+              <label class="settings-field" for="weatherOverlay"><span>{{ tr("Weather Overlay") }}</span><select id="weatherOverlay">
+                <option value="off" {% if display_settings.weather_overlay == "off" %}selected{% endif %}>{{ tr("Off") }}</option>
+                <option value="radar" {% if display_settings.weather_overlay == "radar" %}selected{% endif %}>{{ tr("Radar") }}</option>
+                <option value="satellite" {% if display_settings.weather_overlay == "satellite" %}selected{% endif %}>{{ tr("Satellite") }}</option>
+                <option value="rain_thunder" {% if display_settings.weather_overlay == "rain_thunder" %}selected{% endif %}>{{ tr("Rain/Thunder") }}</option>
+                <option value="wind" {% if display_settings.weather_overlay == "wind" %}selected{% endif %}>{{ tr("Wind") }}</option>
+                <option value="temperature" {% if display_settings.weather_overlay == "temperature" %}selected{% endif %}>{{ tr("Temperature") }}</option>
+                <option value="rotate" {% if display_settings.weather_overlay == "rotate" %}selected{% endif %}>{{ tr("Rotate") }}</option>
               </select></label>
             </div>
           </section>
@@ -536,6 +561,8 @@
   <script src="/static/murmuration.js?v={{ version }}"></script>
   <script src="/static/background-animation.js?v={{ version }}"></script>
   <script src="/static/map-magnifier.js?v={{ version }}"></script>
+  <script src="/static/map-wind.js?v={{ version }}"></script>
+  <script src="/static/map-weather.js?v={{ version }}"></script>
   <script src="/static/app.js?v={{ version }}"></script>
   <script src="/static/user-recordings.js?v={{ version }}"></script>
   <script src="/static/game-controls.js?v={{ version }}"></script>

@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 import json
 from pathlib import Path
 import subprocess
+import time
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
@@ -49,6 +50,7 @@ from .commons_birdsong import BIRDSONG_LOCATIONS, COMMONS_CATALOG
 from .geoip import GeoIpLocationResolver
 from .open_meteo import STORM_LOCATIONS, SURF_LOCATIONS
 from .service import GaiascapesService
+from .weather import GFS_MAPS, fetch_gfs_map, fetch_gfs_wind
 from .xeno_canto import cached_recording_count
 from .user_recordings import ANIMAL_KINDS, ASSET_TYPES, MAX_AUDIO_BYTES, MAX_CATALOG_BYTES, MAX_PICTURE_BYTES
 
@@ -377,6 +379,38 @@ def create_app(
     async def events(hours: float | None = None, limit: int = 500):
         """Return recent visible environmental events for the dashboard."""
         return {"events": await service.recent_events(hours=hours, limit=limit)}
+
+    @app.get("/api/weather/lightning")
+    def weather_lightning():
+        """Return the latest locally captured lightning for the weather map."""
+        flashes = service.store.events_of_kinds_since(
+            ("lightning_flash",), time.time() - 15 * 60, limit=1500, newest_first=True,
+        )
+        return {"flashes": [{"latitude": flash.latitude, "longitude": flash.longitude,
+                             "timestamp": flash.timestamp} for flash in flashes]}
+
+    @app.get("/api/weather/model/{kind}")
+    def weather_model(kind: str):
+        """Serve one of the supported geographic GFS weather rasters."""
+        if kind not in GFS_MAPS:
+            raise HTTPException(status_code=404, detail="Unknown weather map")
+        try:
+            image, timestamp = fetch_gfs_map(kind)
+        except OSError as exc:
+            raise HTTPException(status_code=503, detail="GFS weather map unavailable") from exc
+        return Response(image, media_type="image/png", headers={
+            "X-Weather-Time": str(timestamp), "Cache-Control": "private, max-age=300",
+        })
+
+    @app.get("/api/weather/wind-vectors")
+    def weather_wind_vectors(response: Response):
+        """Serve the paired surface wind components for the map animation."""
+        try:
+            vectors = fetch_gfs_wind()
+        except OSError as exc:
+            raise HTTPException(status_code=503, detail="GFS wind vectors unavailable") from exc
+        response.headers["Cache-Control"] = "private, max-age=300"
+        return vectors
 
     @app.get("/api/cues")
     async def cues(after: int | None = None):
