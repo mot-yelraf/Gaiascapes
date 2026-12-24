@@ -28,6 +28,7 @@ from .config import (
     EVENT_KIND_BY_VOICE,
     EVENT_VOICE_OPTIONS,
     FIXED_RECORDING_KINDS,
+    NEARBY_BIRDSONG_PROVIDERS,
     default_forecast_locations,
     default_birdsong_locations,
     default_frog_locations,
@@ -104,13 +105,13 @@ def create_app(
     recording_addition_lock = asyncio.Lock()
     audio_relay = RendererAudioRelay(config)
     system_location = geoip_resolver or GeoIpLocationResolver()
-    resolved_location = None
-    sound_locations_initialized = False
+    resolved_geoip = None
+    initialized_location = None
     location_lock = asyncio.Lock()
 
     def local_sound_defaults():
         """Localize editable bird and weather defaults."""
-        location = resolved_location if config.system_location_enabled else None
+        location = config.manual_system_location() or (resolved_geoip if config.system_location_enabled else None)
         return {
             kind: locations_with_system_location(catalog, location)
             for kind, catalog in (
@@ -120,26 +121,22 @@ def create_app(
         }
 
     async def initialize_sound_locations():
-        """Resolve once per session and commit local sampling centers before polling."""
-        nonlocal resolved_location, sound_locations_initialized
+        """Apply the current host location to sampling centers before polling."""
+        nonlocal resolved_geoip, initialized_location
         async with location_lock:
-            if not config.system_location_enabled:
-                return None
-            if resolved_location is None:
-                location = await asyncio.to_thread(system_location.resolve)
-                if not config.system_location_enabled or location is None:
-                    return None
-                resolved_location = location
-            if not sound_locations_initialized:
+            if config.manual_system_location() is None and config.system_location_enabled and resolved_geoip is None:
+                resolved_geoip = await asyncio.to_thread(system_location.resolve)
+            location = config.manual_system_location() or (resolved_geoip if config.system_location_enabled else None)
+            if location is not None and location != initialized_location:
                 changes = {}
                 for name in ("birdsong_locations", "storm_outlook_locations"):
-                    catalog = locations_with_system_location(getattr(config, name), resolved_location)
+                    catalog = locations_with_system_location(getattr(config, name), location)
                     if catalog != getattr(config, name):
                         changes[name] = catalog
                 if changes:
                     await service.update_settings(changes, config_path)
-                sound_locations_initialized = True
-            return resolved_location
+            initialized_location = location
+            return location
 
     @asynccontextmanager
     async def lifespan(app):
@@ -195,6 +192,7 @@ def create_app(
             map_center_longitude=config.map_center_longitude,
             sound_location_order=config.sound_location_order,
             system_location_enabled=config.system_location_enabled,
+            system_location_override=config.system_location_override,
             enabled_sources=set(config.enabled_sources),
             units=config.units,
             announcements_enabled=config.announcements_enabled,
@@ -225,6 +223,8 @@ def create_app(
             forecast_location_catalogs={
                 "birdsong": config.birdsong_locations,
                 "commons_birdsong": default_forecast_locations(location[:4] for location in BIRDSONG_LOCATIONS),
+                "birdsong_nearby": config.birdsong_nearby_location,
+                "birdsong_nearby_host": config.nearby_birdsong_host(),
                 "ocean_swell": config.ocean_swell_locations,
                 "storm_outlook": config.storm_outlook_locations,
             },
@@ -267,6 +267,20 @@ def create_app(
             **{kind: len(getattr(service, kind).recordings) for kind in FIXED_RECORDING_KINDS},
             "user_recordings": {kind: len(service.user_recordings.for_kind(kind)) for kind in ANIMAL_KINDS},
         }
+
+    @app.get("/api/settings/birdsong-nearby")
+    async def nearby_birdsong_catalog(response: Response):
+        """Build and count the selected Nearby catalog without downloading audio."""
+        response.headers["Cache-Control"] = "no-store"
+        if config.birdsong_provider not in NEARBY_BIRDSONG_PROVIDERS or not config.birdsong_enabled:
+            return {"counts": None}
+        if config.birdsong_nearby_location is None and config.nearby_birdsong_host() is None:
+            await initialize_sound_locations()
+        try:
+            counts = await service.nearby_birdsong_counts()
+        except (RuntimeError, OSError) as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {"counts": counts}
 
     @app.post("/api/recordings/catalog/{kind}/import")
     async def import_recording_catalog(kind: str, request: Request):
@@ -361,10 +375,8 @@ def create_app(
     @app.get("/api/system-location")
     async def system_location_status():
         """Return the cached host location and initialized sound sampling catalogs."""
-        if not config.system_location_enabled:
-            return {"location": None}
         location = await initialize_sound_locations()
-        if not config.system_location_enabled:
+        if location is None and not config.system_location_enabled:
             return {"location": None}
         return {
             "location": location,
@@ -699,6 +711,7 @@ def create_app(
     async def update_forecast_locations(request: Request):
         """Persist sound locations and shared map display settings."""
         body = await _json_body(request)
+        previous_host = (config.system_location_enabled, config.system_location_override)
         try:
             if any(f"{kind}_{suffix}" in body for kind in MAMMAL_KINDS
                    for suffix in ("locations", "regions")):
@@ -710,23 +723,31 @@ def create_app(
                    for kind in MARINE_KINDS},
                 "frog_calls_locations": body.get("frog_calls_locations", config.frog_calls_locations),
                 "birdsong_locations": body.get("birdsong_locations", config.birdsong_locations),
+                "birdsong_nearby_location": body.get("birdsong_nearby_location", config.birdsong_nearby_location),
+                "system_location_enabled": body.get("system_location_enabled", config.system_location_enabled),
+                "system_location_override": body.get("system_location_override", config.system_location_override),
                 "map_projection": body.get("map_projection", config.map_projection),
                 "map_center_longitude": body.get("map_center_longitude", config.map_center_longitude),
                 "sound_location_order": body.get("sound_location_order", config.sound_location_order),
                 "ocean_swell_locations": body.get("ocean_swell_locations", config.ocean_swell_locations),
                 "storm_outlook_locations": body.get("storm_outlook_locations", config.storm_outlook_locations),
             }, config_path)
+            if previous_host != (config.system_location_enabled, config.system_location_override):
+                await initialize_sound_locations()
         except (TypeError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except (OSError, RuntimeError) as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return {
+            "system_location_enabled": config.system_location_enabled,
+            "system_location_override": config.system_location_override,
             "map_projection": config.map_projection,
             "map_center_longitude": config.map_center_longitude,
             "sound_location_order": config.sound_location_order,
             **{f"{kind}_regions": getattr(config, f"{kind}_regions") for kind in MARINE_KINDS},
             "frog_calls_locations": config.frog_calls_locations,
             "birdsong_locations": config.birdsong_locations,
+            "birdsong_nearby_location": config.birdsong_nearby_location,
             "ocean_swell_locations": config.ocean_swell_locations,
             "storm_outlook_locations": config.storm_outlook_locations,
             "pruned": pruned,

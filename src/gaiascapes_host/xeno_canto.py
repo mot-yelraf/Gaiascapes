@@ -33,6 +33,10 @@ MAX_AUDIO_BYTES = 64 * 1024 * 1024
 CATALOG_TTL = 24 * 60 * 60
 CATALOG_POLICY_VERSION = 2
 REGION_RADIUS_KM = 100.0
+NEARBY_RADIUS_KM = 250.0
+NEARBY_MAX_PAGES = 4
+NEARBY_PAGE_SIZE = 250
+NEARBY_SEARCH_SECONDS = 30
 NEW_MEXICO_ROADRUNNER_ID = "254791"
 EARTH_RADIUS_KM = 6371.0
 USER_AGENT = "Gaiascapes (https://github.com/mot-yelraf/Gaiascapes)"
@@ -49,7 +53,7 @@ NoBirdsongRecordingsError = NoRecordingsError
 class XenoCantoClient:
     """Rotate attributed recordings through countries or selected regions."""
 
-    def __init__(self, data_dir: Path, api_key: str, opener=None, *, locations=None, group="birds"):
+    def __init__(self, data_dir: Path, api_key: str, opener=None, *, locations=None, group="birds", nearby=False):
         """Create a bird or frog client with optional geographic region centers."""
         if group not in {"birds", "frogs"}:
             raise ValueError("Unsupported Xeno-canto animal group")
@@ -62,6 +66,10 @@ class XenoCantoClient:
         self.locations = tuple(dict(location) for location in locations) if locations is not None else None
         if self.locations == ():
             raise ValueError(f"{self.label} requires at least one location")
+        if nearby and (group != "birds" or (self.locations is not None and len(self.locations) != 1)):
+            raise ValueError("Nearby Xeno-canto Birdsong uses one regional center")
+        self.nearby = nearby
+        self.radius_km = NEARBY_RADIUS_KM if nearby else REGION_RADIUS_KM
         self._api_key = api_key
         self._opener = opener or urllib.request.urlopen
         self._lock = threading.Lock()
@@ -70,22 +78,52 @@ class XenoCantoClient:
     @property
     def location_count(self) -> int:
         """Return the number of locations traversed by one recording round."""
-        return len(self.locations) if self.locations else len(COUNTRIES)
+        return len(self.locations) if self.locations else (0 if self.nearby else len(COUNTRIES))
+
+    def catalog_counts(self, refresh=False) -> dict | None:
+        """Count species and clips in the current Nearby catalog."""
+        if not self.nearby or not self.locations:
+            return None
+        with self._lock:
+            location = self.locations[0]
+            if refresh:
+                self._require_key()
+                records = self._catalog(location["name"], location)
+            else:
+                records = self._read_catalog(location["name"], location, featured_id=None)[1]
+        if records is None:
+            return None
+        return {"recordings": len(records), "species": len({record["scientific_name"] for record in records})}
+
+    def _require_key(self):
+        if not self._api_key:
+            raise RuntimeError("Enter a Xeno-canto API key in Sound settings")
 
     def event_at(self, index: int) -> GaiaEvent:
         """Return a playback event at the recording's documented coordinates."""
         with self._lock:
-            if not self._api_key:
-                raise RuntimeError("Enter a Xeno-canto API key in Sound settings")
+            self._require_key()
+            if self.nearby and not self.locations:
+                raise NoRecordingsError("Choose a Birdsong map location or enable the approximate host location")
             location = self.locations[index % len(self.locations)] if self.locations else None
             place = location["name"] if location else COUNTRIES[index % len(COUNTRIES)]
             records = self._catalog(place, location)
-            count = len(self.locations) if self.locations else len(COUNTRIES)
-            record = records[(index // count) % len(records)]
-            filename = f"XC{record['id']}{record['extension']}"
+            if not records:
+                raise NoRecordingsError(f"Xeno-canto found no suitable birdsong within {self.radius_km:g} km of {place}")
+            record = records[(index // self.location_count) % len(records)]
+            filename = _audio_filename(record)
             destination = self.media_dir / filename
             if not destination.is_file():
-                self._download(record, destination)
+                try:
+                    self._download(record, destination)
+                except RuntimeError:
+                    if not self.nearby:
+                        raise
+                    cached = [item for item in records if (self.media_dir / _audio_filename(item)).is_file()]
+                    if not cached:
+                        raise
+                    record = cached[index % len(cached)]
+                    filename = _audio_filename(record)
             return GaiaEvent(
                 provider="xeno_canto", event_id=f"XC{record['id']}-{time.time_ns()}",
                 kind=self.kind, timestamp=time.time(),
@@ -102,18 +140,18 @@ class XenoCantoClient:
                     **({"region_name": place, "region_latitude": location["latitude"],
                         "region_longitude": location["longitude"],
                         **({"recording_selection": "New Mexico state bird"}
-                           if self.group == "birds" and _new_mexico_region(location)
-                           else {"region_radius_km": REGION_RADIUS_KM})}
+                           if not self.nearby and _featured_recording(self.group, location)
+                           else {"region_radius_km": self.radius_km})}
                        if location else {}),
                 },
             )
 
-    def _open(self, url):
+    def _open(self, url, *, timeout=30):
         if time.monotonic() < self._retry_at:
             raise RuntimeError("Xeno-canto is temporarily unavailable; retry in a minute")
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         try:
-            return self._opener(request, timeout=30)
+            return self._opener(request, timeout=timeout)
         except (OSError, ValueError) as exc:
             self._retry_at = time.monotonic() + 60
             code = exc.code if isinstance(exc, urllib.error.HTTPError) else None
@@ -125,72 +163,107 @@ class XenoCantoClient:
             # Transport errors can contain the authenticated URL.
             raise RuntimeError(message) from None
 
-    def _catalog(self, place, location=None):
-        featured_id = _featured_recording(self.group, location)
-        if featured_id:
-            query_regions = [f"nr:{featured_id}"]
-        elif location:
-            boxes = _region_boxes(location)
-            query_regions = [f"box:{south:.6f},{west:.6f},{north:.6f},{east:.6f}"
-                             for south, west, north, east in boxes]
-        else:
-            query_regions = [f'cnt:"{place}"']
-        path = self.media_dir / _catalog_filename(place, location, featured_id)
+    def _read_catalog(self, place, location, featured_id):
+        path = self.media_dir / _catalog_filename(place, location, featured_id, nearby=self.nearby)
         try:
             cached = json.loads(path.read_text(encoding="utf-8"))
-            if (
-                isinstance(cached, dict)
-                and cached.get("policy_version") == CATALOG_POLICY_VERSION
-                and cached.get("records")
-                and time.time() - float(cached.get("fetched_at", 0)) < CATALOG_TTL
-            ):
+            if cached.get("policy_version") == CATALOG_POLICY_VERSION:
                 records = cached["records"]
                 if featured_id:
                     records = [record for record in records if record["id"] == featured_id]
                 elif location:
-                    records = [record for record in records if _within_region(record, location)]
-                if records:
-                    return records
-        except (OSError, ValueError, TypeError, KeyError):
+                    records = [record for record in records if _within_region(record, location, self.radius_km)]
+                if records or self.nearby:
+                    return float(cached["fetched_at"]), records, path
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
             pass
-        records = []
+        return 0, None, path
+
+    def _catalog(self, place, location=None):
+        featured_id = None if self.nearby else _featured_recording(self.group, location)
+        fetched_at, cached, path = self._read_catalog(place, location, featured_id)
+        if cached is not None and time.time() - fetched_at < CATALOG_TTL:
+            return cached
+        if featured_id:
+            query_regions = [f"nr:{featured_id}"]
+        elif location:
+            query_regions = [
+                f"box:{south:.6f},{west:.6f},{north:.6f},{east:.6f}"
+                for south, west, north, east in _region_boxes(location, self.radius_km)
+            ]
+            if self.nearby and _new_mexico_region(location):
+                query_regions.append(f"nr:{NEW_MEXICO_ROADRUNNER_ID}")
+        else:
+            query_regions = [f'cnt:"{place}"']
+
         try:
-            for region in query_regions:
-                # Bound catalog work while looking beyond unusable first-page entries.
-                for page in range(1, 6):
-                    # Frogs may be ungraded or have brief calls. Filter supported
-                    # reuse licenses locally, including noncommercial ShareAlike.
-                    filters = ' q:">C"' if self.group == "birds" else ""
-                    parameters = urllib.parse.urlencode({
-                        "query": f"grp:{self.group} {region}{filters}",
-                        "key": self._api_key, "per_page": 50, "page": page,
-                    })
-                    with self._open(f"{API_URL}?{parameters}") as response:
-                        document = json.load(response)
-                    records.extend(record for item in document.get("recordings", [])
-                                   if (record := _record(item, self.group)) is not None
-                                   and (record["id"] == featured_id if featured_id else
-                                        location is None or _within_region(record, location)))
-                    if records or page >= int(document.get("numPages", 1)):
-                        break
-        except (OSError, ValueError, AttributeError, TypeError):
-            raise RuntimeError("Xeno-canto returned an invalid catalog response") from None
-        records = list({record["id"]: record for record in records}.values())
-        if not records:
+            records = self._search(query_regions, location, featured_id)
+        except RuntimeError:
+            if self.nearby and cached:
+                return cached
+            raise
+        if self.nearby:
+            records = _rotation_by_species(records, prefer_roadrunner=_new_mexico_region(location))
+        elif not records:
             if featured_id:
                 raise NoRecordingsError(
                     f"New Mexico's Greater Roadrunner song (XC{featured_id}) is unavailable or unsuitable"
                 )
-            region_description = f"within {REGION_RADIUS_KM:g} km of {place}" if location else f"for {place}"
+            region_description = f"within {self.radius_km:g} km of {place}" if location else f"for {place}"
             licenses = "CC BY/CC BY-SA/CC BY-NC-SA"
             raise NoRecordingsError(f"Xeno-canto found no suitable {licenses} {self.group} recordings {region_description}")
         temporary = path.with_suffix(".json.part")
         temporary.write_text(json.dumps({
             "policy_version": CATALOG_POLICY_VERSION,
-            "fetched_at": time.time(), "records": records,
+            "fetched_at": time.time(),
+            "records": records,
         }), encoding="utf-8")
         temporary.replace(path)
         return records
+
+    def _search(self, query_regions, location, featured_id):
+        records = {}
+        filters = ' q:">C"' if self.group == "birds" else ""
+        deadline = time.monotonic() + NEARBY_SEARCH_SECONDS
+        try:
+            for region in query_regions:
+                nearby_feature = self.nearby and region == f"nr:{NEW_MEXICO_ROADRUNNER_ID}"
+                if nearby_feature and any(
+                    record["scientific_name"] == "Geococcyx californianus" for record in records.values()
+                ):
+                    continue
+                expected_id = NEW_MEXICO_ROADRUNNER_ID if nearby_feature else featured_id
+                max_pages = 1 if nearby_feature else (NEARBY_MAX_PAGES if self.nearby else 5)
+                for page in range(1, max_pages + 1):
+                    timeout = min(8, deadline - time.monotonic()) if self.nearby else 30
+                    if timeout <= 0:
+                        return list(records.values())
+                    params = urllib.parse.urlencode({
+                        "query": f"grp:{self.group} {region}{filters}", "key": self._api_key,
+                        "per_page": NEARBY_PAGE_SIZE if self.nearby else 50, "page": page,
+                    })
+                    with self._open(f"{API_URL}?{params}", timeout=timeout) as response:
+                        document = json.load(response)
+                    if "error" in document:
+                        raise RuntimeError("Xeno-canto rejected the recording search")
+                    for item in document.get("recordings", []):
+                        record = _record(item, self.group)
+                        if record is None:
+                            continue
+                        if expected_id and record["id"] != expected_id:
+                            continue
+                        if not featured_id and location and not _within_region(record, location, self.radius_km):
+                            continue
+                        records[record["id"]] = record
+                    if (records and not self.nearby) or page >= int(document.get("numPages", 1)):
+                        break
+        except RuntimeError:
+            if not self.nearby or not records:
+                raise
+        except (OSError, ValueError, AttributeError, TypeError):
+            if not self.nearby or not records:
+                raise RuntimeError("Xeno-canto returned an invalid catalog response") from None
+        return list(records.values())
 
     def _download(self, record, destination):
         pending_dir = os.environ.get("GAIASCAPES_WORKER_TEMP_DIR")
@@ -241,12 +314,14 @@ def cached_recording_count(data_dir: Path, group: str, locations: list[dict]) ->
     return len(recording_ids) or None
 
 
-def _catalog_filename(place, location, featured_id):
+def _catalog_filename(place, location, featured_id, *, nearby=False):
     if featured_id:
         return f"recording-{featured_id}.json"
     if location:
-        identity = json.dumps([location["latitude"], location["longitude"], REGION_RADIUS_KM])
-        return "region-" + hashlib.sha256(identity.encode()).hexdigest()[:24] + ".json"
+        radius = NEARBY_RADIUS_KM if nearby else REGION_RADIUS_KM
+        identity = json.dumps([location["latitude"], location["longitude"], radius])
+        prefix = "nearby-" if nearby else "region-"
+        return prefix + hashlib.sha256(identity.encode()).hexdigest()[:24] + ".json"
     return place.lower().replace(" ", "-") + ".json"
 
 
@@ -259,11 +334,11 @@ def _new_mexico_region(location):
     return bool(location and re.search(r"\b(?:new mexico|nm)\b", location["name"], re.IGNORECASE))
 
 
-def _region_boxes(location):
+def _region_boxes(location, radius_km=REGION_RADIUS_KM):
     """Bound a spherical search radius, splitting regions at the date line."""
     latitude = float(location["latitude"])
     longitude = float(location["longitude"])
-    angular_radius = REGION_RADIUS_KM / EARTH_RADIUS_KM
+    angular_radius = radius_km / EARTH_RADIUS_KM
     latitude_span = math.degrees(angular_radius)
     south, north = max(-90.0, latitude - latitude_span), min(90.0, latitude + latitude_span)
     if south <= -90 or north >= 90:
@@ -277,7 +352,7 @@ def _region_boxes(location):
     return [(south, west, north, east)]
 
 
-def _within_region(record, location):
+def _within_region(record, location, radius_km=REGION_RADIUS_KM):
     """Reject recordings outside the selected radius using their real coordinates."""
     latitude, longitude = math.radians(float(record["latitude"])), math.radians(float(record["longitude"]))
     center_latitude = math.radians(float(location["latitude"]))
@@ -286,7 +361,23 @@ def _within_region(record, location):
                  + math.cos(latitude) * math.cos(center_latitude)
                  * math.sin((longitude - center_longitude) / 2) ** 2)
     distance = 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(min(1.0, max(0.0, haversine))))
-    return distance <= REGION_RADIUS_KM
+    return distance <= radius_km
+
+
+def _audio_filename(record):
+    return f"XC{record['id']}{record['extension']}"
+
+
+def _rotation_by_species(records, *, prefer_roadrunner):
+    species = {}
+    if prefer_roadrunner:
+        records = sorted(records, key=lambda record: (
+            record["scientific_name"] != "Geococcyx californianus", record["id"] != NEW_MEXICO_ROADRUNNER_ID
+        ))
+    for record in records:
+        species.setdefault(record["scientific_name"], []).append(record)
+    return [clips[index] for index in range(max(map(len, species.values()), default=0))
+            for clips in species.values() if index < len(clips)]
 
 
 def _record(item, group="birds"):

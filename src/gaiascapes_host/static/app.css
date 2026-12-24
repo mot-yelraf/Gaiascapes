@@ -340,8 +340,6 @@ button.quiet { padding: 7px 10px; color: var(--muted); background: transparent; 
 .pane-heading { display: flex; gap: .9rem; align-items: start; padding-bottom: 1rem; margin-bottom: 1.2rem; border-bottom: 1px solid var(--line); }
 .pane-heading h3 { margin: 0; font: 500 1.28rem Georgia, serif; }
 .pane-heading p { margin: .25rem 0 0; color: var(--muted); font-size: .78rem; line-height: 1.5; }
-.sound-location-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem 1rem; }
-#soundLocationCoordinates { color: var(--muted); font-size: .85rem; }
 /* Source controls share instrument artwork and retain native checkbox access. */
 .source-group-heading { margin: 1rem 0 .5rem; color: var(--ink); font-size: .85rem; }
 .source-tile-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: .75rem; }
@@ -425,7 +423,7 @@ button.quiet { padding: 7px 10px; color: var(--muted); background: transparent; 
 .settings-tip { display: flex; gap: .8rem; align-items: center; margin-top: 1.25rem; padding: .9rem; border-left: 3px solid var(--moss); background: rgba(158,211,154,.08); color: var(--muted); font-size: .74rem; line-height: 1.45; }
 .settings-tip > span:first-child { color: var(--moss); font-size: 1.3rem; }
 .location-settings-pane { display: flex; flex-direction: column; overflow: hidden; }
-.location-settings-pane > .pane-heading { flex: 0 0 auto; }
+.location-settings-pane > .pane-heading { flex: 0 0 auto; flex-wrap: wrap; align-items: center; justify-content: space-between; }
 .location-editor-tabs { display: flex; gap: .45rem; }
 .location-editor-tabs button { flex: 1 1 0; min-width: 0; padding: .35rem .45rem; font-size: .8rem; }
 .location-editor-tabs button.is-active { color: var(--ink); border-color: rgba(106,181,189,.66); background: rgba(50,127,148,.2); }
@@ -525,7 +523,10 @@ button.quiet { padding: 7px 10px; color: var(--muted); background: transparent; 
   .sound-tile { width: 100%; max-width: 20rem; justify-self: center; }
 }
 
-.location-privacy-option { justify-content: flex-start; gap: .6rem; margin-top: 1.25rem; cursor: pointer; }
+.host-location-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .55rem 1rem; margin-inline-start: auto; }
+.host-location-controls > label { display: flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .75rem; }
+.host-location-controls input[type="number"] { width: 8rem; min-width: 0; padding: .35rem .5rem; }
+.host-location-controls > .location-privacy-option { padding-block: .35rem; cursor: pointer; }
 .location-privacy-option input { flex: 0 0 auto; width: auto; accent-color: var(--moss); }
 
 /* Light elemental palettes share readable text and control surface tokens. */

@@ -117,3 +117,40 @@ def test_location_refreshes_after_restart_and_failed_lookup_can_retry(tmp_path):
         payload = client.get('/api/system-location').json()
         assert payload['sound_locations']['birdsong'][0] == dict(second, name='My location: Second City')
         assert len(payload['sound_locations']['birdsong']) == 19
+
+
+def test_host_coordinates_override_geoip_and_preserve_the_explicit_nearby_pin(tmp_path):
+    config_path = tmp_path / "config.json"
+    AppConfig(enabled_sources=[], osc_enabled=False,
+              birdsong_provider="wikimedia_commons_nearby").save(config_path)
+    geoip = {"name": "Albuquerque", "latitude": 35.08449, "longitude": -106.65114, "provider": "ipapi.co"}
+    resolver = LocationResolver(geoip)
+    app = create_app(tmp_path, auto_capture=False, geoip_resolver=resolver)
+    manual = {"latitude": 32.79, "longitude": -108.2749}
+    pin = {"name": "Another site", "latitude": 33, "longitude": -109}
+    with TestClient(app) as client:
+        rejected = client.put("/api/settings/locations", json={"system_location_override": {"latitude": 32.79}})
+        assert rejected.status_code == 422
+        saved = client.put("/api/settings/locations", json={
+            "system_location_enabled": True, "system_location_override": manual,
+        })
+        assert saved.json()["system_location_override"] == manual
+        payload = client.get("/api/system-location").json()
+        assert payload["location"] == {**manual, "name": "32.7900, -108.2749", "provider": "manual"}
+        assert payload["sound_locations"]["birdsong"][0]["latitude"] == manual["latitude"]
+        assert payload["sound_locations"]["storm_outlook"][0]["longitude"] == manual["longitude"]
+        assert app.state.service.birdsong.center["latitude"] == manual["latitude"]
+        assert resolver.calls == 0
+        assert AppConfig.load(config_path).system_location_override == manual
+        client.put("/api/settings/locations", json={"birdsong_nearby_location": pin})
+        assert app.state.service.birdsong.center == pin
+        client.put("/api/settings/locations", json={"system_location_override": None})
+        assert client.get("/api/system-location").json()["location"] == geoip
+        assert resolver.calls == 1
+        assert app.state.service.birdsong.center == pin
+        client.put("/api/settings/locations", json={
+            "birdsong_nearby_location": None, "system_location_enabled": False,
+        })
+        assert client.get("/api/system-location").json() == {"location": None}
+        assert app.state.service.birdsong.center is None
+        assert resolver.calls == 1

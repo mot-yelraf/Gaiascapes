@@ -92,20 +92,21 @@ class CommonsBirdsongClient:
             media_path = self._download(slug, metadata)
             metadata["file"] = media_path.name
             self._write_metadata(metadata_path, metadata)
-        media_path = self.media_dir / metadata["file"]
-        now = time.time()
+        return self._event(slug, location, recording, metadata)
+
+    def _event(self, slug, location, recording, metadata, **traits):
         return GaiaEvent(
             provider="wikimedia_commons",
             event_id=f"{slug}-{time.time_ns()}",
             kind="birdsong",
-            timestamp=now,
+            timestamp=time.time(),
             latitude=recording["latitude"],
             longitude=recording["longitude"],
             strength=0.6,
             traits={
                 "place": location["name"],
                 "magnitude": 1.0,
-                "media_url": f"/birdsong-media/{urllib.parse.quote(media_path.name)}",
+                "media_url": f"/birdsong-media/{urllib.parse.quote(metadata['file'])}",
                 "title": metadata["title"],
                 "creator": metadata["creator"],
                 "license": metadata["license"],
@@ -118,6 +119,7 @@ class CommonsBirdsongClient:
                 "region_name": location["name"],
                 "region_latitude": location["latitude"],
                 "region_longitude": location["longitude"],
+                **traits,
             },
         )
 
@@ -130,59 +132,34 @@ class CommonsBirdsongClient:
             "format": "json",
             "formatversion": 2,
         }
+        document = self._query(parameters)
+        for page in document.get("query", {}).get("pages", []):
+            metadata = _audio_metadata(page)
+            if metadata is not None:
+                return self._compatible_audio(metadata)
+        raise RuntimeError(f"Wikimedia Commons has no compatible audio for {file_title}")
+
+    def _query(self, parameters, *, timeout=30):
         request = urllib.request.Request(
             f"{COMMONS_API_URL}?{urllib.parse.urlencode(parameters)}",
             headers={"User-Agent": COMMONS_USER_AGENT},
         )
-        with self._opener(request, timeout=30) as response:
-            document = json.load(response)
-        candidates = []
-        for page in document.get("query", {}).get("pages", []):
-            image_info = next(iter(page.get("imageinfo", ())), None)
-            if not image_info or not _is_audio_mime(image_info.get("mime", "")):
-                continue
-            metadata = image_info.get("extmetadata", {})
-            license_name = _metadata_value(metadata, "LicenseShortName")
-            size = int(image_info.get("size", 0))
-            if license_name not in SUPPORTED_LICENSES or not 0 < size <= MAX_AUDIO_BYTES:
-                continue
-            title = str(page.get("title", "")).removeprefix("File:")
-            download_url = image_info["url"]
-            mime = image_info["mime"]
-            if (mime.lower().split(";", 1)[0].strip() in {"application/ogg", "audio/ogg"}
-                    or Path(urllib.parse.urlparse(download_url).path).suffix.lower() in {".ogg", ".oga", ".opus"}):
-                download_url = self._mp3_derivative(int(page["pageid"]), title)
-                mime = "audio/mpeg"
-                size = 0  # The derivative has a different size from the original.
-            candidates.append(
-                {
-                    "page_id": int(page["pageid"]),
-                    "title": title,
-                    "creator": _plain_text(_metadata_value(metadata, "Artist")),
-                    "license": license_name,
-                    "license_url": _metadata_value(metadata, "LicenseUrl"),
-                    "source_url": image_info["descriptionurl"],
-                    "download_url": download_url,
-                    "mime": mime,
-                    "size": size,
-                }
-            )
-        if not candidates:
-            raise RuntimeError(
-                f"Wikimedia Commons has no compatible audio for {file_title}"
-            )
-        return candidates[0]
+        with self._opener(request, timeout=timeout) as response:
+            return json.load(response)
+
+    def _compatible_audio(self, metadata):
+        mime = metadata["mime"].lower().split(";", 1)[0].strip()
+        extension = Path(urllib.parse.urlparse(metadata["download_url"]).path).suffix.lower()
+        if mime in {"application/ogg", "audio/ogg"} or extension in {".ogg", ".oga", ".opus"}:
+            download_url = self._mp3_derivative(metadata["page_id"], metadata["title"])
+            return {**metadata, "download_url": download_url, "mime": "audio/mpeg", "size": 0}
+        return metadata
 
     def _mp3_derivative(self, page_id: int, title: str) -> str:
         """Resolve Commons' own MP3 version while retaining original attribution."""
         parameters = {"action": "query", "pageids": page_id, "prop": "videoinfo",
                       "viprop": "derivatives", "format": "json", "formatversion": 2}
-        request = urllib.request.Request(
-            f"{COMMONS_API_URL}?{urllib.parse.urlencode(parameters)}",
-            headers={"User-Agent": COMMONS_USER_AGENT},
-        )
-        with self._opener(request, timeout=30) as response:
-            document = json.load(response)
+        document = self._query(parameters)
         for page in document.get("query", {}).get("pages", []):
             for info in page.get("videoinfo", []):
                 for derivative in info.get("derivatives", []):
@@ -253,6 +230,28 @@ class CommonsBirdsongClient:
         temporary = path.with_suffix(".json.tmp")
         temporary.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
         temporary.replace(path)
+
+
+def _audio_metadata(page: dict) -> dict | None:
+    image_info = next(iter(page.get("imageinfo", ())), None)
+    if not image_info or not _is_audio_mime(image_info.get("mime", "")):
+        return None
+    metadata = image_info.get("extmetadata", {})
+    license_name = _metadata_value(metadata, "LicenseShortName")
+    size = int(image_info.get("size", 0))
+    if license_name not in SUPPORTED_LICENSES or not 0 < size <= MAX_AUDIO_BYTES:
+        return None
+    return {
+        "page_id": int(page["pageid"]),
+        "title": str(page.get("title", "")).removeprefix("File:"),
+        "creator": _plain_text(_metadata_value(metadata, "Artist")),
+        "license": license_name,
+        "license_url": _metadata_value(metadata, "LicenseUrl"),
+        "source_url": image_info["descriptionurl"],
+        "download_url": image_info["url"],
+        "mime": image_info["mime"],
+        "size": size,
+    }
 
 
 def _metadata_value(metadata: dict, key: str) -> str:

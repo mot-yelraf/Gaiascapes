@@ -8,12 +8,15 @@ from __future__ import annotations
 
 import json
 import math
+import time
 from threading import Lock
 from typing import Any, Callable
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 
 GEOIP_PROVIDERS = (
+    ("ip-api.com", "http://ip-api.com/json/?fields=status,city,regionName,country,lat,lon,timezone"),
     ("ipapi.co", "https://ipapi.co/json/"),
     ("ipwho.is", "https://ipwho.is/"),
 )
@@ -31,25 +34,39 @@ class GeoIpLocationResolver:
         self.timeout_seconds = timeout_seconds
         self.opener = opener
         self._cached_location: dict[str, Any] | None = None
+        self._ip_api_retry_at = 0.0
         self._lock = Lock()
 
     def resolve(self) -> dict[str, Any] | None:
-        """Return an approximate public-IP location, trying HTTPS fallbacks."""
+        """Return an approximate public-IP location using the first valid provider."""
         with self._lock:
             if self._cached_location is not None:
                 return dict(self._cached_location)
             for provider, url in GEOIP_PROVIDERS:
+                if provider == "ip-api.com" and time.monotonic() < self._ip_api_retry_at:
+                    continue
                 try:
                     request = Request(url, headers={"User-Agent": "Gaiascapes"})
                     with self.opener(request, timeout=self.timeout_seconds) as response:
+                        if provider == "ip-api.com":
+                            self._check_ip_api_limit(getattr(response, "headers", {}))
                         payload = json.loads(response.read().decode("utf-8"))
                     location = _normalize_location(payload, provider)
+                except HTTPError as exc:
+                    if provider == "ip-api.com":
+                        self._check_ip_api_limit(exc.headers or {}, rate_limited=exc.code == 429)
+                    continue
                 except (OSError, UnicodeError, ValueError, TypeError, json.JSONDecodeError):
                     continue
                 if location is not None:
                     self._cached_location = location
                     return dict(location)
         return None
+
+    def _check_ip_api_limit(self, headers, *, rate_limited=False):
+        if rate_limited or headers.get("X-Rl") == "0":
+            seconds = headers.get("X-Ttl", "")
+            self._ip_api_retry_at = time.monotonic() + (int(seconds) if seconds.isdecimal() else 60)
 
 
 def _normalize_location(payload: Any, provider: str) -> dict[str, Any] | None:
@@ -77,7 +94,7 @@ def _normalize_location(payload: Any, provider: str) -> dict[str, Any] | None:
     else:
         timezone_name = str(timezone_value or "")
     city = str(payload.get("city") or "").strip()
-    region = str(payload.get("region") or payload.get("regionName") or "").strip()
+    region = str(payload.get("regionName") or payload.get("region") or "").strip()
     country = str(payload.get("country_name") or payload.get("country") or "").strip()
     name = ", ".join(dict.fromkeys(part for part in (city, region, country) if part))
     if not name:

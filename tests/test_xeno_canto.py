@@ -10,7 +10,7 @@ import urllib.error
 
 import pytest
 
-from gaiascapes_host.xeno_canto import COUNTRIES, XenoCantoClient, _record, cached_recording_count
+from gaiascapes_host.xeno_canto import CATALOG_POLICY_VERSION, COUNTRIES, XenoCantoClient, _record, cached_recording_count
 
 
 def recording(**changes):
@@ -329,3 +329,104 @@ def test_new_mexico_frogs_still_use_regional_search(tmp_path):
     assert client._catalog(location['name'], location)[0]['id'] == '42'
     query = parse_qs(urlparse(requests[0]).query)['query'][0]
     assert 'box:' in query and 'nr:' not in query
+
+
+def test_nearby_search_paginates_across_border_and_rotates_species(tmp_path):
+    from urllib.parse import parse_qs, urlsplit
+
+    center = {"name": "Silver City, NM", "latitude": 32.77, "longitude": -108.28}
+    sparrow = recording(id="100", lat="32.3", lon="-109.4", gen="Peucaea", sp="cassinii",
+                        en="Cassin's Sparrow", cnt="United States", loc="Arizona")
+    alternate = {**sparrow, "id": "101"}
+    outside = {**sparrow, "id": "102", "lat": "30.6", "lon": "-110.7"}
+    mexico = recording(id="103", lat="31.33", lon="-109.56", gen="Trogon", sp="elegans",
+                       en="Elegant Trogon", cnt="Mexico", loc="Sonora")
+    roadrunner = recording(id="254791", lat="31.84", lon="-109.025", gen="Geococcyx",
+                           sp="californianus", en="Greater Roadrunner", cnt="United States", loc="Rodeo")
+    searches = []
+    downloads = []
+
+    def opener(request, timeout):
+        url = urlsplit(request.full_url)
+        if url.path.endswith("/download"):
+            assert not url.query
+            downloads.append(url.path)
+            return Response(b"ID3-offline-fixture")
+        params = parse_qs(url.query)
+        assert params["key"] == ["test-key"]
+        query, page = params["query"][0], int(params["page"][0])
+        searches.append((query, page))
+        if "nr:" in query:
+            entries, pages = [roadrunner], 1
+        else:
+            assert "box:" in query and "cnt:" not in query
+            entries, pages = ([sparrow, alternate, outside] if page == 1 else [mexico, sparrow]), 2
+        return Response(json.dumps({"recordings": entries, "numPages": pages}).encode())
+
+    client = XenoCantoClient(tmp_path, "test-key", opener, locations=[center], nearby=True)
+    assert client.location_count == 1
+    assert client.catalog_counts(refresh=True) == {"recordings": 4, "species": 3}
+    assert [page for query, page in searches if "box:" in query] == [1, 2]
+    assert any("nr:254791" in query for query, _ in searches)
+    assert downloads == []
+    events = [client.event_at(index) for index in range(4)]
+    assert [event.traits["recording_id"] for event in events] == ["254791", "100", "103", "101"]
+    assert events[2].traits["place"] == "Sonora, Mexico"
+    assert all(event.traits["region_radius_km"] == 250 for event in events)
+    assert len(downloads) == 4
+    catalog = next(client.media_dir.glob("nearby-*.json"))
+    assert "test-key" not in catalog.read_text()
+    assert cached_recording_count(tmp_path, "birds", [center]) is None
+
+    stale = json.loads(catalog.read_text())
+    stale["fetched_at"] = 0
+    catalog.write_text(json.dumps(stale))
+
+    def offline(request, timeout):
+        raise OSError("offline")
+
+    restarted = XenoCantoClient(tmp_path, "test-key", offline, locations=[center], nearby=True)
+    assert restarted.event_at(2).traits["recording_id"] == "103"
+
+
+def test_nearby_source_saves_with_shared_key_and_counts_its_own_catalog(tmp_path):
+    import time
+
+    from fastapi.testclient import TestClient
+
+    from gaiascapes_host.app import create_app
+    from gaiascapes_host.config import AppConfig
+
+    config_path = tmp_path / "config.json"
+    config = AppConfig(enabled_sources=[], osc_enabled=False, system_location_enabled=False)
+    config.save(config_path)
+    app = create_app(tmp_path, auto_capture=False)
+    settings = {"enabled_sources": [], "instrument_slots": config.instrument_slots(),
+                "birdsong_provider": "xeno_canto_nearby"}
+    center = {"name": "Silver City, NM", "latitude": 32.77, "longitude": -108.28}
+    with TestClient(app) as browser:
+        assert "Xeno-canto Nearby" in browser.get("/").text
+        assert browser.put("/api/settings/audio", json=settings).status_code == 422
+        assert browser.put("/api/settings/locations", json={"birdsong_nearby_location": center}).status_code == 200
+        result = browser.put("/api/settings/audio", json={**settings, "xeno_canto_api_key": "test-key"})
+        assert result.status_code == 200
+        assert result.json()["birdsong_provider"] == "xeno_canto_nearby"
+        assert "test-key" not in result.text
+        source = app.state.service.birdsong
+        assert source.nearby and source.locations == (center,)
+        _, _, catalog = source._read_catalog(center["name"], center, featured_id=None)
+        catalog.write_text(json.dumps({
+            "policy_version": CATALOG_POLICY_VERSION, "fetched_at": time.time(),
+            "records": [_record(recording(lat="32.77", lon="-108.28"))],
+        }))
+        assert browser.get("/api/settings/birdsong-nearby").json() == {
+            "counts": {"recordings": 1, "species": 1}
+        }
+        other = browser.put("/api/settings/audio", json={**settings, "birdsong_provider": "xeno_canto"})
+        assert other.status_code == 200
+        source = app.state.service.birdsong
+        assert not source.nearby and source.location_count == 19
+        assert browser.get("/api/settings/birdsong-nearby").json() == {"counts": None}
+        assert browser.put("/api/settings/audio", json=settings).status_code == 200
+        assert app.state.service.birdsong.nearby
+    assert AppConfig.load(config_path).xeno_canto_api_key == "test-key"
