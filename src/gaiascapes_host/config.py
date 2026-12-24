@@ -26,6 +26,8 @@ from .user_recordings import load_user_recordings
 DEFAULT_USGS_URL = (
     "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson"
 )
+NEARBY_BIRDSONG_PROVIDERS = frozenset({"wikimedia_commons_nearby", "xeno_canto_nearby"})
+XENO_CANTO_BIRDSONG_PROVIDERS = frozenset({"xeno_canto", "xeno_canto_nearby"})
 DISPLAY_CHOICES = {
     "language_mode": ("system", "english"),
     "theme": ("earth", "wind", "fire", "ocean"),
@@ -234,6 +236,7 @@ class AppConfig:
     map_center_longitude: int = 0
     weather_overlay: str = "rotate"
     system_location_enabled: bool = True
+    system_location_override: dict | None = None
     continuous_interval_seconds: float = 23.0
     osc_host: str = "127.0.0.1"
     osc_port: int = 57130
@@ -273,6 +276,7 @@ class AppConfig:
     frog_calls_locations: list[dict] = field(default_factory=default_frog_locations)
     birdsong_enabled: bool = True
     birdsong_provider: str = "wikimedia_commons"
+    birdsong_nearby_location: dict | None = None
     xeno_canto_api_key: str = field(default="", repr=False)
     birdsong_locations: list[dict] = field(default_factory=default_birdsong_locations)
     ocean_swell_locations: list[dict] = field(
@@ -281,6 +285,30 @@ class AppConfig:
     storm_outlook_locations: list[dict] = field(
         default_factory=lambda: default_forecast_locations(STORM_LOCATIONS)
     )
+
+    def manual_system_location(self) -> dict | None:
+        """Return the configured host coordinates in the location API format."""
+        if self.system_location_override is None:
+            return None
+        latitude = self.system_location_override["latitude"]
+        longitude = self.system_location_override["longitude"]
+        return {"name": f"{latitude:.4f}, {longitude:.4f}", "latitude": latitude,
+                "longitude": longitude, "provider": "manual"}
+
+    def nearby_birdsong_center(self) -> dict | None:
+        """Resolve a pinned center or the approximate host location."""
+        return self.birdsong_nearby_location or self.nearby_birdsong_host()
+
+    def nearby_birdsong_host(self) -> dict | None:
+        """Return the manual host center or the existing GeoIP sampling center."""
+        manual = self.manual_system_location()
+        if manual is not None:
+            return {key: manual[key] for key in ("name", "latitude", "longitude")}
+        if self.system_location_enabled and self.birdsong_locations:
+            first = self.birdsong_locations[0]
+            if first["name"].startswith("My location: "):
+                return first
+        return None
 
     @classmethod
     def load(cls, path: Path) -> "AppConfig":
@@ -375,6 +403,11 @@ class AppConfig:
             raise ValueError("USGS URL must use HTTPS")
         if not isinstance(self.system_location_enabled, bool):
             raise ValueError("System location enabled must be true or false")
+        if self.system_location_override is not None:
+            if not isinstance(self.system_location_override, dict):
+                raise ValueError("Host location must include latitude and longitude")
+            location = _validate_sound_location({**self.system_location_override, "name": "Host"}, "Host location")
+            self.system_location_override = {key: location[key] for key in ("latitude", "longitude")}
         self.http_port = _port(self.http_port, "HTTP")
         self.osc_port = _port(self.osc_port, "OSC")
         self.poll_seconds = max(60, int(self.poll_seconds))
@@ -448,14 +481,14 @@ class AppConfig:
         if not isinstance(self.birdsong_enabled, bool):
             raise ValueError("Birdsong enabled must be a boolean")
         self.xeno_canto_api_key = _credential(self.xeno_canto_api_key, "Xeno-canto API key")
-        if self.birdsong_provider not in {"wikimedia_commons", "xeno_canto"}:
+        if self.birdsong_provider not in {"wikimedia_commons", "xeno_canto", *NEARBY_BIRDSONG_PROVIDERS}:
             raise ValueError("Unsupported birdsong provider")
         background = self.event_instruments["background"]
         if not self.xeno_canto_api_key and background not in getattr(self, "_user_recording_kinds", ()):
             if background == "frog_calls" and self.frog_calls_enabled:
                 raise ValueError("Frog Calls requires a Xeno-canto API key")
             if (background == "birdsong" and self.birdsong_enabled
-                    and self.birdsong_provider == "xeno_canto"):
+                    and self.birdsong_provider in XENO_CANTO_BIRDSONG_PROVIDERS):
                 raise ValueError("Xeno-canto Birdsong requires an API key")
         if "eumetsat_mtg_li" in self.enabled_sources and not (
             self.eumetsat_consumer_key and self.eumetsat_consumer_secret
@@ -469,6 +502,10 @@ class AppConfig:
         self.birdsong_locations = validate_forecast_locations(
             self.birdsong_locations, "Birdsong"
         )
+        if self.birdsong_nearby_location is not None:
+            self.birdsong_nearby_location = _validate_sound_location(
+                self.birdsong_nearby_location, "Nearby Birdsong location"
+            )
         self.ocean_swell_locations = validate_forecast_locations(
             self.ocean_swell_locations, "Ocean Swells"
         )
@@ -627,26 +664,29 @@ def validate_forecast_locations(locations: object, label: str) -> list[dict]:
     normalized = []
     coordinates = set()
     for index, location in enumerate(locations, start=1):
-        if not isinstance(location, dict):
-            raise ValueError(f"{label} location {index} must be an object")
-        name = str(location.get("name", "")).strip()
-        if not name or len(name) > 80:
-            raise ValueError(f"{label} location {index} must have a name up to 80 characters")
-        try:
-            latitude = float(location.get("latitude"))
-            longitude = float(location.get("longitude"))
-        except (TypeError, ValueError) as exc:
-            raise ValueError(f"{label} location {index} has invalid coordinates") from exc
-        if not -90.0 <= latitude <= 90.0 or not -180.0 <= longitude <= 180.0:
-            raise ValueError(f"{label} location {index} is outside world coordinates")
-        coordinate = (round(latitude, 4), round(longitude, 4))
+        location = _validate_sound_location(location, f"{label} location {index}")
+        coordinate = (round(location["latitude"], 4), round(location["longitude"], 4))
         if coordinate in coordinates:
             raise ValueError(f"{label} locations must use distinct coordinates")
         coordinates.add(coordinate)
-        normalized.append(
-            {"name": name, "latitude": latitude, "longitude": longitude}
-        )
+        normalized.append(location)
     return normalized
+
+
+def _validate_sound_location(location: object, label: str) -> dict:
+    if not isinstance(location, dict):
+        raise ValueError(f"{label} must be an object")
+    name = str(location.get("name", "")).strip()
+    if not name or len(name) > 80:
+        raise ValueError(f"{label} must have a name up to 80 characters")
+    try:
+        latitude = float(location.get("latitude"))
+        longitude = float(location.get("longitude"))
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{label} has invalid coordinates") from exc
+    if not -90.0 <= latitude <= 90.0 or not -180.0 <= longitude <= 180.0:
+        raise ValueError(f"{label} is outside world coordinates")
+    return {"name": name, "latitude": latitude, "longitude": longitude}
 
 
 def _port(value: object, label: str) -> int:

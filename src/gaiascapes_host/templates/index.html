@@ -299,8 +299,16 @@
                 <label class="source-art" for="sourceBirdsong" aria-label="{{ tr('Toggle Birdsong') }}"><img src="/static/sound-birdsong.svg" width="512" height="512" alt=""></label>
                 <small id="birdsongDownloadStatus" class="birdsong-download-status" role="status" hidden></small>
                 <div class="source-credentials" id="birdsongCredentials"{% if not birdsong_enabled %} hidden{% endif %}>
-                  <label for="birdsongProvider"><span>{{ tr("Birdsong source") }}</span><select id="birdsongProvider"><option value="wikimedia_commons"{% if birdsong_provider == "wikimedia_commons" %} selected{% endif %}>{{ tr("Wikimedia Commons") }}</option><option value="xeno_canto"{% if birdsong_provider == "xeno_canto" %} selected{% endif %}>{{ tr("Xeno-canto") }}</option></select></label>
-                  <label for="xenoCantoApiKey" id="xenoCantoCredentials"{% if birdsong_provider != "xeno_canto" %} hidden{% endif %}><span>{{ tr("Xeno-canto API key (shared)") }}</span><input id="xenoCantoApiKey" type="password" autocomplete="new-password" placeholder="{% if xeno_canto_credentials_configured %}Saved — enter only to replace{% else %}Enter your Xeno-canto API key{% endif %}"></label>
+                  <label for="birdsongProvider"><span>{{ tr("Birdsong source") }}</span>
+                    <select id="birdsongProvider">
+                      <option value="wikimedia_commons"{% if birdsong_provider == "wikimedia_commons" %} selected{% endif %}>{{ tr("Wikimedia Commons") }}</option>
+                      <option value="wikimedia_commons_nearby"{% if birdsong_provider == "wikimedia_commons_nearby" %} selected{% endif %}>{{ tr("Wikipedia Commons Nearby") }}</option>
+                      <option value="xeno_canto"{% if birdsong_provider == "xeno_canto" %} selected{% endif %}>{{ tr("Xeno-canto") }}</option>
+                      <option value="xeno_canto_nearby"{% if birdsong_provider == "xeno_canto_nearby" %} selected{% endif %}>{{ tr("Xeno-canto Nearby") }}</option>
+                    </select>
+                  </label>
+                  <small id="birdsongNearbyStatus" role="status" hidden></small>
+                  <label for="xenoCantoApiKey" id="xenoCantoCredentials"{% if birdsong_provider not in ("xeno_canto", "xeno_canto_nearby") %} hidden{% endif %}><span>{{ tr("Xeno-canto API key (shared)") }}</span><input id="xenoCantoApiKey" type="password" autocomplete="new-password" placeholder="{% if xeno_canto_credentials_configured %}Saved — enter only to replace{% else %}Enter your Xeno-canto API key{% endif %}"></label>
                 </div>
               </article>
               {% elif kind == "dolphin_calls" %}
@@ -462,10 +470,16 @@
               {{ sound_tile(tr("Event {number}", number=number), "event" ~ number, "event_" ~ number, event_choices, "event") }}
               {% endfor %}
             </div>
-            <label class="location-privacy-option"><input type="checkbox" id="systemLocationEnabled" {% if system_location_enabled %}checked{% endif %}> {{ tr("Show this host’s approximate location on the map") }}</label>
           </section>
           <section class="settings-pane location-settings-pane" data-pane="locations" hidden>
-            <div class="pane-heading"><div class="sound-location-heading"><h3>{{ tr("Sound locations") }}</h3><span id="soundLocationCoordinates" aria-live="polite" hidden></span></div></div>
+            <div class="pane-heading">
+              <h3>{{ tr("Sound locations") }}</h3>
+              <div class="host-location-controls" role="group" aria-label="{{ tr('Host location') }}">
+                <label for="systemLocationLatitude">{{ tr("Latitude") }}<input id="systemLocationLatitude" type="number" step="any" min="-90" max="90" value="{{ system_location_override.latitude if system_location_override else '' }}"{% if system_location_enabled and not system_location_override %} readonly{% endif %}></label>
+                <label for="systemLocationLongitude">{{ tr("Longitude") }}<input id="systemLocationLongitude" type="number" step="any" min="-180" max="180" value="{{ system_location_override.longitude if system_location_override else '' }}"{% if system_location_enabled and not system_location_override %} readonly{% endif %}></label>
+                <label class="location-privacy-option"><input type="checkbox" id="systemLocationEnabled" {% if system_location_enabled and not system_location_override %}checked{% endif %}> {{ tr("GeoIP location") }}</label>
+              </div>
+            </div>
             <div class="location-editor-tabs" role="group" aria-label="{{ tr('Sound catalog') }}">
               <button type="button" title="{{ tr('Choose Xeno-canto in Sound Sources to edit Birdsong regions. Recordings come from within 100 km of each point.') }}" data-location-catalog="birdsong">{{ tr("Birdsong") }}</button>
               <button type="button" class="is-active" title="{{ tr('Select a numbered location, then click the map to move it. Edit its name or coordinates in the list. Each sound uses exactly 19 locations.') }}" data-location-catalog="ocean_swell">{{ tr("Ocean Swells") }}</button>

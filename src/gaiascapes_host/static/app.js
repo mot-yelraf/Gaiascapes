@@ -551,15 +551,6 @@ function updateMapBackgroundLocation(location, color = EVENT_PALETTES.ocean_swel
 }
 
 function updateMapSystemLocation(location) {
-  const coordinates = byId("soundLocationCoordinates");
-  if (coordinates) {
-    const valid = location?.latitude != null && location?.longitude != null
-      && Number.isFinite(Number(location.latitude)) && Number.isFinite(Number(location.longitude));
-    coordinates.hidden = !valid;
-    coordinates.textContent = valid
-      ? uiText("My location {latitude}, {longitude}", {latitude: Number(location.latitude).toFixed(4), longitude: Number(location.longitude).toFixed(4)})
-      : "";
-  }
   const layer = byId("mapSystemLocationLayer");
   if (!layer) return;
   layer.replaceChildren();
@@ -569,7 +560,9 @@ function updateMapSystemLocation(location) {
   const position = projectCoordinates(longitude, latitude);
   const group = createSvgElement("g", {class: "map-system-location"});
   const title = createSvgElement("title");
-  title.textContent = uiText("Approximate system location: {location}", {location: displayPlace(location.name) || `${latitude.toFixed(2)}, ${longitude.toFixed(2)}`});
+  title.textContent = uiText(location.provider === "manual" ? "My location: {location}" : "Approximate system location: {location}", {
+    location: displayPlace(location.name) || `${latitude.toFixed(2)}, ${longitude.toFixed(2)}`,
+  });
   const marker = createSvgElement("circle", {
     cx: position.x,
     cy: position.y,
@@ -1850,14 +1843,34 @@ function initializeSettings() {
 
   let recordingCounts = {};
   let recordingCountsRequest = 0;
+  let nearbyCounts = null;
+  let nearbySearchStatus = "";
+  let savedBirdsongProvider = byId("birdsongProvider").value;
+  const nearbyProviders = new Set(["wikimedia_commons_nearby", "xeno_canto_nearby"]);
+  const xenoCantoProviders = new Set(["xeno_canto", "xeno_canto_nearby"]);
   function showRecordingCounts() {
+    const nearbyStatus = byId("birdsongNearbyStatus");
+    const provider = byId("birdsongProvider").value;
+    const shownNearbyCounts = provider === savedBirdsongProvider ? nearbyCounts : null;
+    nearbyStatus.hidden = !nearbyProviders.has(provider);
+    nearbyStatus.textContent = shownNearbyCounts
+      ? uiText("{species} species · {recordings} recordings within 250 km", {
+        species: shownNearbyCounts.species.toLocaleString(uiRegion),
+        recordings: shownNearbyCounts.recordings.toLocaleString(uiRegion),
+      })
+      : (provider === savedBirdsongProvider && nearbySearchStatus)
+        || uiText("Search within 250 km of the host or a pin in Sound locations.");
+
     recordingCountFields.forEach((field) => {
       const kind = field.dataset.sourceRecordingCount;
-      const source = kind === "birdsong"
-        ? (byId("birdsongProvider").value === "xeno_canto" ? "xeno_canto_birdsong" : "commons_birdsong")
-        : kind;
+      const source = kind === "birdsong" ? {
+        xeno_canto: "xeno_canto_birdsong",
+        wikimedia_commons: "commons_birdsong",
+        wikimedia_commons_nearby: "nearby_birdsong",
+        xeno_canto_nearby: "nearby_birdsong",
+      }[provider] : kind;
       const cached = source === "xeno_canto_birdsong" || source === "frog_calls";
-      const nativeCount = recordingCounts[source];
+      const nativeCount = source === "nearby_birdsong" ? shownNearbyCounts?.recordings : recordingCounts[source];
       const additions = recordingCounts.user_recordings?.[kind] || 0;
       const count = nativeCount == null && !additions ? null : (nativeCount ?? 0) + additions;
       field.textContent = count == null ? "—" : count.toLocaleString(uiRegion);
@@ -1879,6 +1892,30 @@ function initializeSettings() {
       recordingCountFields.forEach((field) => { field.title = error.message; });
     }
   }
+  let nearbyCountsRequest = 0;
+  async function refreshNearbyCounts() {
+    const requestId = ++nearbyCountsRequest;
+    nearbyCounts = null;
+    nearbySearchStatus = "";
+    if (!nearbyProviders.has(savedBirdsongProvider) || !byId("sourceBirdsong").checked) {
+      showRecordingCounts();
+      return;
+    }
+    nearbySearchStatus = savedBirdsongProvider === "xeno_canto_nearby"
+      ? uiText("Searching Xeno-canto for nearby birdsong…")
+      : uiText("Searching Commons for nearby birdsong…");
+    showRecordingCounts();
+    try {
+      const payload = await request("/api/settings/birdsong-nearby", {cache: "no-store"});
+      if (requestId !== nearbyCountsRequest) return;
+      nearbyCounts = payload.counts;
+      nearbySearchStatus = uiText("Choose a pin in Sound locations or enable the approximate host location.");
+    } catch (error) {
+      if (requestId !== nearbyCountsRequest) return;
+      nearbySearchStatus = error.message;
+    }
+    showRecordingCounts();
+  }
   document.addEventListener("user-recordings-changed", refreshRecordingCounts);
   const locationDataElement = byId("forecastLocationData");
   const parsedLocationData = locationDataElement
@@ -1895,12 +1932,30 @@ function initializeSettings() {
     ocean_swell: cloneCatalog(parsedLocationData.defaults.ocean_swell),
     storm_outlook: cloneCatalog(parsedLocationData.defaults.storm_outlook),
   };
+  let nearbyBirdsongPin = parsedLocationData.current.birdsong_nearby || null;
   let activeForecastCatalog = "ocean_swell";
   let selectedForecastLocation = 0;
   const locationCollator = new Intl.Collator(undefined, {sensitivity: "base", numeric: true});
 
+  const hostLatitude = byId("systemLocationLatitude");
+  const hostLongitude = byId("systemLocationLongitude");
+  const geoIPEnabled = byId("systemLocationEnabled");
+  let geoIPLocation = geoIPEnabled.checked ? parsedLocationData.current.birdsong_nearby_host : null;
+
+  function showGeoIPCoordinates() {
+    hostLatitude.value = geoIPLocation?.latitude ?? "";
+    hostLongitude.value = geoIPLocation?.longitude ?? "";
+  }
+
   window.addEventListener("systemlocationchange", ({detail}) => {
-    if (!detail.sound_locations) return;
+    if (geoIPEnabled.checked) {
+      geoIPLocation = detail.location?.provider === "manual" ? null : detail.location;
+      showGeoIPCoordinates();
+    }
+    if (!detail.sound_locations) {
+      invalidateForecastLocationEditor();
+      return;
+    }
     for (const kind of ["birdsong", "storm_outlook"]) {
       forecastLocationCatalogs[kind] = cloneCatalog(detail.sound_locations[kind]);
       defaultForecastLocationCatalogs[kind] = cloneCatalog(detail.default_sound_locations[kind]);
@@ -1909,10 +1964,45 @@ function initializeSettings() {
   });
 
   function birdsongLocationsReadOnly() {
-    return activeForecastCatalog === "birdsong" && byId("birdsongProvider").value !== "xeno_canto";
+    return activeForecastCatalog === "birdsong" && byId("birdsongProvider").value === "wikimedia_commons";
   }
 
+  function editingNearbyBirdsong() {
+    return activeForecastCatalog === "birdsong" && nearbyProviders.has(byId("birdsongProvider").value);
+  }
+
+  function nearbyBirdsongEdited(location) {
+    if (editingNearbyBirdsong()) nearbyBirdsongPin = {...location};
+  }
+
+  function manualHostCoordinates() {
+    if (geoIPEnabled.checked) return null;
+    const latitude = hostLatitude.valueAsNumber;
+    const longitude = hostLongitude.valueAsNumber;
+    return Number.isFinite(latitude) && Number.isFinite(longitude) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
+      ? {latitude, longitude} : null;
+  }
+
+  for (const field of [hostLatitude, hostLongitude]) {
+    field.addEventListener("change", invalidateForecastLocationEditor);
+  }
+  geoIPEnabled.addEventListener("change", () => {
+    for (const field of [hostLatitude, hostLongitude]) {
+      field.readOnly = geoIPEnabled.checked;
+      field.value = "";
+    }
+    if (geoIPEnabled.checked) showGeoIPCoordinates();
+    invalidateForecastLocationEditor();
+  });
+
   function selectedLocationCatalog() {
+    if (editingNearbyBirdsong()) {
+      const manual = manualHostCoordinates();
+      const host = manual ? {...manual, name: movedForecastLocationName(manual.latitude, manual.longitude)}
+        : (geoIPEnabled.checked ? geoIPLocation : null);
+      const center = nearbyBirdsongPin || host;
+      return center ? [{...center}] : [];
+    }
     return birdsongLocationsReadOnly()
       ? parsedLocationData.current.commons_birdsong
       : forecastLocationCatalogs[activeForecastCatalog];
@@ -2037,10 +2127,12 @@ function initializeSettings() {
       coordinates.append(
         coordinateInput("Lat", location.latitude, -90, 90, (value) => {
           location.latitude = value;
+          nearbyBirdsongEdited(location);
           updateEditedForecastMarker(location, index);
         }),
         coordinateInput("Lon", location.longitude, -180, 180, (value) => {
           location.longitude = value;
+          nearbyBirdsongEdited(location);
           updateEditedForecastMarker(location, index);
         }),
       );
@@ -2056,6 +2148,7 @@ function initializeSettings() {
       name.addEventListener("focus", () => selectForecastLocation(index));
       name.addEventListener("input", () => {
         location.name = name.value;
+        nearbyBirdsongEdited(location);
         updateEditedForecastMarker(location, index);
       });
       name.addEventListener("change", renderForecastLocationList);
@@ -2069,6 +2162,14 @@ function initializeSettings() {
   }
 
   function updateForecastLocationReadout() {
+    if (editingNearbyBirdsong()) {
+      byId("forecastLocationReadout").textContent = nearbyBirdsongPin
+        ? (byId("birdsongProvider").value === "xeno_canto_nearby"
+          ? uiText("Searches within 250 km of the pin. Click the map to move it.")
+          : uiText("Searches within 250 km of the pin. Add a nearby city or region to its name to help find recordings."))
+        : uiText("Uses the host location when available. Click the map to set a 250 km search center.");
+      return;
+    }
     byId("forecastLocationReadout").textContent = birdsongLocationsReadOnly()
       ? uiText("Commons uses curated locations. Select Xeno-canto in Sound Sources to edit regions.")
       : [
@@ -2081,10 +2182,13 @@ function initializeSettings() {
   function renderForecastLocationEditor() {
     locationEditorDirty = false;
     const catalog = selectedLocationCatalog();
+    if (selectedForecastLocation >= catalog.length) selectedForecastLocation = 0;
     settingsDialog.querySelectorAll("[data-location-catalog]").forEach((button) => {
       button.classList.toggle("is-active", button.dataset.locationCatalog === activeForecastCatalog);
     });
-    byId("forecastLocationCount").textContent = uiText("{value1} / 19 locations", {value1: catalog.length});
+    byId("forecastLocationCount").textContent = editingNearbyBirdsong()
+      ? uiText("{value1} / 1 location", {value1: catalog.length})
+      : uiText("{value1} / 19 locations", {value1: catalog.length});
     byId("restoreForecastLocations").disabled = birdsongLocationsReadOnly();
     updateForecastLocationReadout();
     renderForecastMarkers();
@@ -2149,12 +2253,17 @@ function initializeSettings() {
       const mapPoint = point.matrixTransform(forecastLocationMap.getScreenCTM().inverse());
       if (!mapContainsPoint(mapPoint.x, mapPoint.y)) return;
       const coordinates = inverseProjectCoordinates(mapPoint.x, mapPoint.y);
-      const location = selectedLocationCatalog()[selectedForecastLocation];
+      const location = editingNearbyBirdsong() ? {} : selectedLocationCatalog()[selectedForecastLocation];
       location.latitude = Number(coordinates.latitude.toFixed(4));
       location.longitude = Number(coordinates.longitude.toFixed(4));
       location.name = movedForecastLocationName(
         location.latitude, location.longitude
       );
+      nearbyBirdsongEdited(location);
+      if (editingNearbyBirdsong()) {
+        renderForecastLocationEditor();
+        return;
+      }
       updateEditedForecastMarker(location, selectedForecastLocation);
       renderForecastLocationList();
       byId("forecastLocationReadout").textContent = uiText("Moved location {number} to {latitude}, {longitude}.", {
@@ -2176,9 +2285,11 @@ function initializeSettings() {
     });
   });
   byId("restoreForecastLocations")?.addEventListener("click", () => {
-    forecastLocationCatalogs[activeForecastCatalog] = cloneCatalog(
-      defaultForecastLocationCatalogs[activeForecastCatalog]
-    );
+    if (editingNearbyBirdsong()) {
+      nearbyBirdsongPin = null;
+    } else {
+      forecastLocationCatalogs[activeForecastCatalog] = cloneCatalog(defaultForecastLocationCatalogs[activeForecastCatalog]);
+    }
     selectedForecastLocation = 0;
     renderForecastLocationEditor();
     showSettingsToast(uiText("{value1} defaults restored. Save settings to apply.", {value1: forecastCatalogLabel()}));
@@ -2216,6 +2327,7 @@ function initializeSettings() {
     globalThis.murmuration?.setPaused?.(true);
     activatePane("sources");
     refreshRecordingCounts();
+    refreshNearbyCounts();
   }
 
   function closeSettings() {
@@ -2419,7 +2531,7 @@ function initializeSettings() {
   });
   const updateBirdsongCredentials = () => {
     byId("birdsongCredentials").hidden = !byId("sourceBirdsong").checked;
-    byId("xenoCantoCredentials").hidden = byId("birdsongProvider").value !== "xeno_canto";
+    byId("xenoCantoCredentials").hidden = !xenoCantoProviders.has(byId("birdsongProvider").value);
   };
   byId("sourceBirdsong").addEventListener("change", updateBirdsongCredentials);
   byId("birdsongProvider").addEventListener("change", () => {
@@ -2441,6 +2553,12 @@ function initializeSettings() {
   });
   settingsForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    const useGeoIP = geoIPEnabled.checked;
+    const manual = manualHostCoordinates();
+    if (!useGeoIP && !manual && (hostLatitude.value || hostLongitude.value)) {
+      showSettingsToast(uiText("Enter both latitude and longitude, or leave both blank."), true);
+      return;
+    }
     const saveButton = settingsForm.querySelector('button[type="submit"]');
     saveButton.disabled = true;
     saveButton.textContent = uiText("Saving…");
@@ -2465,6 +2583,9 @@ function initializeSettings() {
           map_center_longitude: mapCenterLongitude,
           sound_location_order: byId("soundLocationOrder").value,
           birdsong_locations: forecastLocationCatalogs.birdsong,
+          system_location_enabled: useGeoIP,
+          system_location_override: manual,
+          birdsong_nearby_location: nearbyBirdsongPin,
           ocean_swell_locations: forecastLocationCatalogs.ocean_swell,
           storm_outlook_locations: forecastLocationCatalogs.storm_outlook,
         }),
@@ -2509,9 +2630,13 @@ function initializeSettings() {
           announcement_voice: byId("announcementVoice").value,
           announcement_variant: lastAnnouncementVariant,
           announcement_volume: Number(byId("announcementVolume").value) / 100,
-          system_location_enabled: byId("systemLocationEnabled").checked,
         }),
       });
+      if (savedBirdsongProvider !== audioSettings.birdsong_provider) {
+        nearbyCounts = null;
+        nearbySearchStatus = "";
+      }
+      savedBirdsongProvider = audioSettings.birdsong_provider;
       applyRecordingVolume(audioSettings.instrument_volumes.background);
       globalThis.recordingAnnouncements?.configure(audioSettings);
       // Retry a missing local player from the held snapshot after a save.
@@ -2541,6 +2666,7 @@ function initializeSettings() {
       if (recordingKind && !audioSettings[`${recordingKind}_enabled`]) stopRecordingPlayback();
       refreshRecordingCounts();
       await updateSystemLocation();
+      refreshNearbyCounts();
       if (byId("languageMode").value !== savedDisplaySettings.language_mode) {
         window.location.reload();
         return;

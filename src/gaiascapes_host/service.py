@@ -27,10 +27,14 @@ from .bundled_recordings import BundledRecordingClient, WATERFALL_CATALOG
 from .mammals import MAMMAL_KINDS, MAMMAL_LABELS, MammalRecordingClient
 from .sanctsound import MARINE_KINDS, SanctSoundClient
 from .commons_birdsong import CommonsBirdsongClient
+from .commons_nearby import CommonsNearbyBirdsongClient
 from .birdsong_cache import read_download_progress
 from .xeno_canto import NoRecordingsError, XenoCantoClient
 from .user_recordings import UserRecordingLibrary
-from .config import AppConfig, EVENT_INSTRUMENT_OPTIONS, FIXED_RECORDING_KINDS, SUPPORTED_SOURCES, EVENT_KIND_BY_VOICE
+from .config import (
+    AppConfig, EVENT_INSTRUMENT_OPTIONS, FIXED_RECORDING_KINDS, SUPPORTED_SOURCES, EVENT_KIND_BY_VOICE,
+    NEARBY_BIRDSONG_PROVIDERS, XENO_CANTO_BIRDSONG_PROVIDERS,
+)
 from .eumetsat_li import EumetsatLiClient
 from .open_meteo import (
     OpenMeteoMarineClient,
@@ -186,11 +190,7 @@ class GaiascapesService:
         self.mtg_li = mtg_li_client or EumetsatLiClient(
             config.eumetsat_consumer_key, config.eumetsat_consumer_secret
         )
-        self.birdsong = birdsong_client or (
-            XenoCantoClient(self.data_dir, config.xeno_canto_api_key, locations=config.birdsong_locations)
-            if config.birdsong_provider == "xeno_canto"
-            else CommonsBirdsongClient(self.data_dir)
-        )
+        self.birdsong = birdsong_client or self._birdsong_client(config)
         self.frog_calls = frog_calls_client or XenoCantoClient(
             self.data_dir, config.xeno_canto_api_key, locations=config.frog_calls_locations, group="frogs"
         )
@@ -958,15 +958,17 @@ class GaiascapesService:
             )
         if candidate.birdsong_enabled != self.config.birdsong_enabled:
             changed_kinds.add("birdsong")
-        if (candidate.birdsong_provider, candidate.xeno_canto_api_key, candidate.birdsong_locations) != (
-            self.config.birdsong_provider, self.config.xeno_canto_api_key, self.config.birdsong_locations
-        ):
+        previous_provider = self.config.birdsong_provider
+        provider = candidate.birdsong_provider
+        if (provider != previous_provider
+                or (provider in NEARBY_BIRDSONG_PROVIDERS
+                    and candidate.nearby_birdsong_center() != self.config.nearby_birdsong_center())
+                or (provider == "xeno_canto_nearby" and candidate.xeno_canto_api_key != self.config.xeno_canto_api_key)
+                or (provider not in NEARBY_BIRDSONG_PROVIDERS and
+                    (candidate.xeno_canto_api_key, candidate.birdsong_locations) !=
+                    (self.config.xeno_canto_api_key, self.config.birdsong_locations))):
             changed_kinds.add("birdsong")
-            self.birdsong = (
-                XenoCantoClient(self.data_dir, candidate.xeno_canto_api_key, locations=candidate.birdsong_locations)
-                if candidate.birdsong_provider == "xeno_canto"
-                else CommonsBirdsongClient(self.data_dir)
-            )
+            self.birdsong = self._birdsong_client(candidate)
         for field_name, client_name, kind, prefix, client_type in (
             ("ocean_swell_locations", "marine", "ocean_swell", "swell", OpenMeteoMarineClient),
             ("storm_outlook_locations", "storm", "storm_potential", "storm", OpenMeteoStormClient),
@@ -1425,6 +1427,31 @@ class GaiascapesService:
             self._expire_recordings()
             await asyncio.sleep(5)
 
+    def _birdsong_client(self, config):
+        if config.birdsong_provider == "xeno_canto":
+            return XenoCantoClient(self.data_dir, config.xeno_canto_api_key, locations=config.birdsong_locations)
+        if config.birdsong_provider == "wikimedia_commons_nearby":
+            return CommonsNearbyBirdsongClient(self.data_dir, config.nearby_birdsong_center())
+        if config.birdsong_provider == "xeno_canto_nearby":
+            center = config.nearby_birdsong_center()
+            return XenoCantoClient(
+                self.data_dir, config.xeno_canto_api_key, locations=[center] if center else None, nearby=True,
+            )
+        return CommonsBirdsongClient(self.data_dir)
+
+    async def nearby_birdsong_counts(self) -> dict | None:
+        """Build a metadata catalog for the current Nearby source and count its contents."""
+        client = self.birdsong
+        if (self.config.birdsong_provider not in NEARBY_BIRDSONG_PROVIDERS
+                or not isinstance(client, (CommonsNearbyBirdsongClient, XenoCantoClient))
+                or not client.location_count):
+            return None
+        async with self._recording_fetch_locks["birdsong"]:
+            if client is not self.birdsong:
+                return None
+            counts = await call_client(client, "catalog_counts", (True,), timeout=60)
+            return counts if client is self.birdsong else None
+
     async def _fetch_recording(self, client, index):
         """Bound recording retrieval without pinning the ambient scheduler."""
         async with self._recording_fetch_locks[getattr(client, "kind", "birdsong")]:
@@ -1438,7 +1465,9 @@ class GaiascapesService:
 
     def _recording_requires_key(self, kind):
         return not self.config.xeno_canto_api_key and (
-            kind == "frog_calls" or (kind == "birdsong" and self.config.birdsong_provider == "xeno_canto")
+            kind == "frog_calls" or (
+                kind == "birdsong" and self.config.birdsong_provider in XENO_CANTO_BIRDSONG_PROVIDERS
+            )
         )
 
     async def _fetch_user_recording(self, entry):

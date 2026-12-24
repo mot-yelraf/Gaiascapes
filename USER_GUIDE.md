@@ -8,7 +8,7 @@ Peace Hill Studios hope you find the app fun and educational with soothing backg
 
 ## Map View
 
-The legend distinguishes background locations, event locations, and **My location**. Moving the pointer over the map displays coordinates. The system-location marker, when available, shows the host’s approximate location derived from its public IP address. Background locations come from the sound’s location catalog; the host location can seed location 1 for Xeno-canto Birdsong and Storm Outlook at startup (see [Location privacy](#location-privacy)).
+The legend distinguishes background locations, event locations, and **My location**. Moving the pointer over the map displays coordinates. The system-location marker shows the host coordinates entered in Sound locations or the estimate derived from its public IP address. Background locations come from the sound’s location catalog; the host location can seed location 1 for Xeno-canto Birdsong and Storm Outlook at startup (see [Location privacy](#location-privacy)).
 
 The main map can also show [weather overlays](#weather-overlay) beneath the event and location markers.
 
@@ -567,15 +567,15 @@ Automatic source-recovery notices can appear when an environmental feed fails or
 
 ## Location privacy
 
-Gaiascapes estimates the host’s location from its public IP address using
-`ipapi.co`, with `ipwho.is` as a fallback. In **Settings → Sound Choices**,
-clear **Show this host’s approximate location on the map** and save to stop
-these lookups and hide the host marker. Environmental events, audio, and LAN
-access continue to work. The marker shows the location of the computer running
-Gaiascapes. When enabled, the IP lookup sets location 1 for Xeno-canto Birdsong
-and Storm Outlook at startup. Frog Calls uses its own region catalog. The setting applies to the installation. Other open browsers
-may need a refresh to remove a previously displayed marker. See [Privacy](Privacy.md)
-for details.
+In **Settings → Sound locations**, **GeoIP location** fills the host’s latitude
+and longitude automatically. Uncheck it to edit the coordinates. Gaiascapes
+estimates the host’s location using `ip-api.com` over HTTP, with `ipapi.co` and
+`ipwho.is` as HTTPS fallbacks.
+Turn off **GeoIP location** and leave both fields blank to hide the host marker
+and stop IP-based lookups. The host location sets the first sampling center for
+Xeno-canto Birdsong and Storm Outlook. Both Nearby Birdsong sources use the host
+location when there is no separate Nearby pin. Other open browsers may need a
+refresh after the settings change. [Privacy](PRIVACY.md)
 
 ## Screenshot image credit
 

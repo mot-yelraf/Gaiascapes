@@ -154,10 +154,11 @@ recording itself.
 ## Approximate system location
 
 Gaiascapes requests an approximate location for the host's public IP from
-`ipapi.co`, with `ipwho.is` as an HTTPS fallback. The normalized city,
-coordinates, and timezone are held only in process memory; Gaiascapes does not
-store the IP address returned by either provider. Their respective terms and
-privacy policies apply to these requests.
+`ip-api.com` over HTTP, with `ipapi.co` and `ipwho.is` as HTTPS fallbacks.
+The location estimate is cached in memory and can seed saved sound locations.
+Gaiascapes does not store the host’s IP address from the lookup. The free
+`ip-api.com` endpoint is for noncommercial use. Each provider’s terms and
+privacy policy apply. [ip-api.com API documentation](https://ip-api.com/docs/api:json)
 
 ## Localized wildlife names
 

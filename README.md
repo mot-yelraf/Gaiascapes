@@ -175,8 +175,8 @@ Use **Next sound** to skip ahead at any time.
 **Recent recordings** lets you replay an entry directly. The list keeps up to
 five distinct recordings from the current session.
 
-The Birdsong tile in Sound Sources enables archived recordings and selects
-Wikimedia Commons or Xeno-canto. For Xeno-canto, enter a personal API key there.
+Use the Birdsong tile in Sound Sources to select an archive and enable
+playback. Enter a personal API key there for either Xeno-canto option.
 Select Birdsong as the Background in Instruments to control volume and preview it.
 Disabling the Birdsong source stops playback while preserving the selected background. The key is stored in the local `data/config.json`
 and is omitted from browser responses. The provider searches within 100 km of each of the 19 saved Birdsong locations for
@@ -190,8 +190,29 @@ and recordings to 10–180 seconds. An unavailable country or provider reports a
 error rather than substituting another source. See the
 [Xeno-canto API documentation](https://xeno-canto.org/explore/api).
 
-For Xeno-canto Birdsong locations whose names include **New Mexico** or **NM**,
-including GeoIP's **My location** entry, Gaiascapes selects the state bird:
+Select **Wikipedia Commons Nearby** in **Sound Sources → Birdsong** to build
+a local catalog from Wikimedia Commons. The search uses the approximate host
+location or a pin set under **Sound locations → Birdsong**, with a 250 km radius.
+Use **Restore defaults** in the Birdsong location editor to return to the host
+location. A place name such as Tucson, Arizona helps find recordings whose
+coordinates are absent from the Commons geographic search index. In the
+Southwest, the search also checks nearby U.S. and Mexican state names. Each result
+must still have verified recording coordinates within the radius and a
+supported reuse license. The tile reports species and recording counts, which
+vary with local Commons coverage.
+Playback rotates through species before playing alternate clips, downloads
+audio as needed and caches it under `data/media/birdsong/`.
+
+Select **Xeno-canto Nearby** to use the same 250 km center and your saved
+Xeno-canto key. It searches by recording coordinates across borders, uses the
+existing Xeno-canto quality and license filters, and builds a catalog from a
+bounded set of results. Playback rotates through species before playing
+alternate clips. For New Mexico, a qualifying Greater Roadrunner can join the
+regional rotation. The **Xeno-canto** source still rotates through its 19
+saved locations.
+
+The worldwide Xeno-canto source plays the state bird for locations named
+**New Mexico** or **NM**, including GeoIP's **My location** entry. It uses
 Richard E. Webster's [Greater Roadrunner song, XC254791](https://xeno-canto.org/254791),
 recorded in Rodeo, Hidalgo County (1:14, quality B, CC BY-NC-SA 4.0).
 This state-specific selection can be outside the usual 100 km search radius.
@@ -325,8 +346,8 @@ to `http://<gaia-host-ip>:8769` from another computer. Set
 Python 3.10 or newer and internet access are required during installation.
 Dependency versions are declared in `pyproject.toml`; `requirements.txt` delegates
 to its desktop and satellite extras.
-The map uses an approximate public-IP location from `ipapi.co`, with `ipwho.is`
-as an HTTPS fallback, to mark the host system with a small green circle. The
+The map uses an approximate public-IP location from `ip-api.com`, with
+`ipapi.co` and `ipwho.is` as HTTPS fallbacks, to mark the host with a small green circle. The
 result is cached in process memory. At startup it also replaces location 1 of
 the 19 Sound locations for Xeno-canto Birdsong and Storm Outlook,
 and those sampling centers are saved in `data/config.json`. The other 18 slots
@@ -334,9 +355,9 @@ remain unchanged unless one matches the host; that slot swaps with the previous
 first entry to retain 19 distinct locations. Restore defaults also puts the
 detected host first for those catalogs. Frog Calls retains its verified defaults
 or manually edited regions. Commons Birdsong retains its curated recording locations.
-If GeoIP is unavailable, saved locations remain in use. To disable lookups and
-automatic location updates, clear **Show
-this host’s approximate location on the map** in **Settings → Sound Choices**. System and SuperCollider prerequisites
+In **Settings → Sound locations**, **GeoIP location** fills the latitude and
+longitude fields automatically. Uncheck it to enter coordinates by hand. If GeoIP is unavailable, saved sampling locations
+remain in use. System and SuperCollider prerequisites
 are listed in `SYSTEM_REQUIREMENTS.md`. SuperCollider may be installed before
 or after Gaiascapes.
 
@@ -671,6 +692,7 @@ installer includes both satellite extras. Stop pauses continuous playback while
 capture and retention continue; Start resumes it.
 
 Birdsong regions are editable when Xeno-canto is selected in Sound Sources.
+Both Nearby sources use the same editable center.
 Select a numbered point in Sound locations → Birdsong, then click the map or
 edit its name and coordinates; save settings to apply. Restore defaults resets
 only the selected catalog. Wikimedia Commons shows its curated locations as

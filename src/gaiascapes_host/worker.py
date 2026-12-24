@@ -28,6 +28,7 @@ BUILTIN_CLIENTS = {
     ('gaiascapes_host.eumetsat_li', 'EumetsatLiClient'),
     ('gaiascapes_host.xeno_canto', 'XenoCantoClient'),
     ('gaiascapes_host.commons_birdsong', 'CommonsBirdsongClient'),
+    ('gaiascapes_host.commons_nearby', 'CommonsNearbyBirdsongClient'),
     ('gaiascapes_host.sanctsound', 'SanctSoundClient'),
 }
 
