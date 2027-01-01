@@ -44,7 +44,8 @@ runtime = EXE(archive, analysis.scripts, [], exclude_binaries=True, name="gaiasc
               console=True, icon=icon)
 collection = COLLECT(desktop, runtime, analysis.binaries, analysis.datas, name="Gaiascapes")
 if sys.platform == "darwin":
-    numeric_version = ".".join(str(int(part)) for part in __version__.removeprefix("v0.").split("."))
+    calendar_components = __version__.split(".")[1:]
+    numeric_version = ".".join(str(int(part)) for part in calendar_components)
     app = BUNDLE(collection, name="Gaiascapes.app", icon=icon,
                  bundle_identifier="earth.gaiascape.GaiaScape",
                  version=numeric_version,

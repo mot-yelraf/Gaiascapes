@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import pickle
+import re
 import socket
 import ssl
 import subprocess
@@ -40,7 +41,7 @@ def main() -> None:
         result = subprocess.run([str(helper), "--version"], env=environment, cwd=temporary,
                                 check=True, capture_output=True, timeout=30)
         version = result.stdout.decode().strip()
-        assert version.startswith("v0.")
+        assert re.fullmatch(r"v[0-9]+\.[0-9]{2}\.[0-9]{3}\.[1-9][0-9]*", version), version
         # The builder's system trust store can hide broken certificate paths
         # on clean machines. Require the frozen runtime to supply usable roots.
         operation = ("function", "ssl", "get_default_verify_paths", (), {})
@@ -79,7 +80,7 @@ def main() -> None:
                                 env=environment, cwd=temporary, check=True, capture_output=True, timeout=30)
         package_version, changes, error = pickle.loads(result.stdout)
         assert error is None, error
-        assert package_version == version.removeprefix("v")
+        assert package_version == ".".join(str(int(part)) for part in version[1:].split("."))
         # Force a real native NetCDF decode in the bundled worker process.
         netcdf = Path(temporary) / "sample.nc"
         with Dataset(netcdf, "w") as dataset:

@@ -166,14 +166,17 @@ the pull request.
 
 ## Versioning
 
-Runtime changes update `__version__` in `src/gaiascapes/__init__.py`;
-`pyproject.toml` reads it dynamically. Use:
+Runtime changes update `__version__` in `src/gaiascapes/__init__.py`, which
+`pyproject.toml` reads dynamically. The current version format is
 
 ```text
-v0.<two-digit-year>.<day-of-year>.<patch>
+v1.<two-digit-year>.<three-digit-day-of-year>.<patch>
 ```
 
-For example, the first runtime release on day 237 of 2026 is `v0.26.237.1`.
+Change the major version only when explicitly instructed. Start the patch
+counter at `1` each day and increment it for each subsequent runtime change
+on that day. For example, the first runtime release on January 1, 2027 is
+`v1.27.001.1`.
 Documentation-only changes do not require a runtime version bump.
 
 ## Pull request checklist
@@ -188,7 +191,7 @@ A pull request should include:
 - Documentation and attribution updates required by the change
 - Any behavior that remains unverified
 
-Gaiascapes is a pre-1.0 project under active development. Internal structure
+Gaiascapes is under active development. Internal structure
 may evolve, but normalized event contracts, persisted user state, and existing
 installations should remain compatible whenever practical.
 

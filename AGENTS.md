@@ -60,15 +60,15 @@ When you make a code content change, update the canonical `__version__` in
 `src/gaiascapes/__init__.py` using:
 
 ```text
-v0.<year>.<doy>.<x>
+v1.<year>.<doy>.<x>
 ```
 
 - `<year>`: 2-digit year.
 - `<doy>`: 3-digit day of year.
 - `<x>`: per-day incrementing patch counter.
 
-If the date matches today, increment `<x>` by 1. If the date has changed,
-reset `<x>` to `1`.
+Change the major version only when explicitly instructed. If the date matches
+today, increment `<x>` by 1. If the date has changed, reset `<x>` to `1`.
 
 Documentation-only changes, including edits to this file, do not require a
 version bump.
