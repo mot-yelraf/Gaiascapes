@@ -79,13 +79,13 @@ def _macos_bundle_version() -> str:
     """Return a three-component numeric version suitable for bundle metadata."""
     raw_version = __version__.removeprefix("v")
     components = raw_version.split(".")
-    if len(components) == 4 and components[0] == "0":
+    if len(components) == 4 and components[0].isascii() and components[0].isdigit():
         components = components[1:]
     if not components or len(components) > 3 or not all(
-        component.isdigit() for component in components
+        component.isascii() and component.isdigit() for component in components
     ):
         return "1.0.0"
-    return ".".join(components)
+    return ".".join(str(int(component)) for component in components)
 
 
 def _ensure_macos_app_bundle() -> Path:

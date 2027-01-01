@@ -112,13 +112,17 @@ def test_desktop_icon_assets_are_packaged():
 
 
 @pytest.mark.skipif(os.name == 'nt', reason='POSIX executable symlink')
+@pytest.mark.parametrize(
+    ("version", "bundle_version"),
+    [("v0.26.237.15", "26.237.15"), ("v1.27.001.1", "27.1.1")],
+)
 def test_macos_identity_bundle_contains_plist_icon_and_python_link(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, version, bundle_version
 ):
     monkeypatch.setattr(
         desktop, "_macos_application_support_dir", lambda: tmp_path
     )
-    monkeypatch.setattr(desktop, "_macos_bundle_version", lambda: "26.237.15")
+    monkeypatch.setattr(desktop, "__version__", version)
 
     executable = desktop._ensure_macos_app_bundle()
     bundle_path = tmp_path / "Gaiascapes.app"
@@ -133,8 +137,8 @@ def test_macos_identity_bundle_contains_plist_icon_and_python_link(
         "CFBundleIconFile": "gaia-scape-desktop-icon",
         "CFBundleInfoDictionaryVersion": "6.0",
         "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": "26.237.15",
-        "CFBundleVersion": "26.237.15",
+        "CFBundleShortVersionString": bundle_version,
+        "CFBundleVersion": bundle_version,
     }
     assert executable.is_symlink()
     assert os.readlink(executable) == sys.executable

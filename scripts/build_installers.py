@@ -168,7 +168,8 @@ def main() -> None:
     for dependency in ("PyInstaller", "webview", "netCDF4", "eumdac", "certifi"):
         if importlib.util.find_spec(dependency) is None:
             parser.error(f"Missing {dependency}. Install packaging/requirements-build.txt and .[desktop,lightning,eumetsat]")
-    if version("gaiascapes") != __version__.removeprefix("v"):
+    package_version = ".".join(str(int(part)) for part in __version__.removeprefix("v").split("."))
+    if version("gaiascapes") != package_version:
         parser.error("The build environment contains an older app version. Reinstall .[desktop,lightning,eumetsat] before building.")
     arch = platform.machine().lower()
     if sys.platform == "win32" and arch not in {"amd64", "x86_64"}:

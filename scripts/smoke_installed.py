@@ -25,7 +25,8 @@ def main() -> None:
     from gaiascapes_host.app import create_app
     from gaiascapes_host.config import AppConfig
 
-    assert version('gaiascapes') == __version__.removeprefix('v')
+    package_version = '.'.join(str(int(part)) for part in __version__.removeprefix('v').split('.'))
+    assert version('gaiascapes') == package_version
     package = distribution('gaiascapes')
     assert package.metadata['License-Expression'] == 'GPL-3.0-only'
     license_files = package.metadata.get_all('License-File') or []
